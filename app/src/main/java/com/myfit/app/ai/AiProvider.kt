@@ -99,6 +99,7 @@ internal fun friendlyError(name: String, e: Exception): EstimateException = when
         401, 403 -> EstimateException("Your $name API key was rejected. Check it on the Profile tab.")
         404 -> EstimateException("$name doesn't know that model. Pick another one on the Profile tab.")
         429 -> EstimateException("Too many requests to $name, or the key has no credit left. Wait a minute or check your account.")
+        529 -> EstimateException("$name is busy right now. Try again in a moment.")
         in 500..599 -> EstimateException("$name had a server problem. Try again in a moment.")
         else -> EstimateException("$name returned an error (${e.code}). ${detail(e.body)}")
     }

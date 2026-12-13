@@ -1,27 +1,8 @@
 package com.myfit.app.ai
 
-import android.util.Base64
-import com.anthropic.client.AnthropicClient
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.core.JsonValue
-import com.anthropic.errors.AnthropicIoException
-import com.anthropic.errors.AnthropicServiceException
-import com.anthropic.errors.BadRequestException
-import com.anthropic.errors.InternalServerException
-import com.anthropic.errors.OverloadedException
-import com.anthropic.errors.PermissionDeniedException
-import com.anthropic.errors.RateLimitException
-import com.anthropic.errors.UnauthorizedException
-import com.anthropic.models.messages.Base64ImageSource
-import com.anthropic.models.messages.ContentBlockParam
-import com.anthropic.models.messages.ImageBlockParam
-import com.anthropic.models.messages.JsonOutputFormat
-import com.anthropic.models.messages.MessageCreateParams
-import com.anthropic.models.messages.OutputConfig
-import com.anthropic.models.messages.StopReason
-import com.anthropic.models.messages.TextBlockParam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -47,81 +28,52 @@ data class MealEstimate(
 
 class EstimateException(message: String) : Exception(message)
 
-/** Asks Claude to estimate calories and macros from a meal description and/or photo. */
-class MealEstimator(apiKey: String, private val model: String = AiProvider.CLAUDE.defaultModel) : MealAi {
-
-    private val client: AnthropicClient = AnthropicOkHttpClient.builder().apiKey(apiKey).build()
+/** Asks Claude (Messages API over plain HTTPS) to estimate calories and macros from a meal description and/or photo. */
+class MealEstimator(private val apiKey: String, private val model: String = AiProvider.CLAUDE.defaultModel) : MealAi {
 
     override suspend fun estimate(description: String, photoJpeg: ByteArray?): MealEstimate = withContext(Dispatchers.IO) {
-        val blocks = buildList {
-            if (photoJpeg != null) {
-                add(
-                    ContentBlockParam.ofImage(
-                        ImageBlockParam.builder()
-                            .source(
-                                Base64ImageSource.builder()
-                                    .mediaType(Base64ImageSource.MediaType.IMAGE_JPEG)
-                                    .data(Base64.encodeToString(photoJpeg, Base64.NO_WRAP))
-                                    .build()
-                            )
-                            .build()
-                    )
-                )
-            }
-            add(ContentBlockParam.ofText(TextBlockParam.builder().text(userText(description, photoJpeg != null)).build()))
-        }
-
-        val params = MessageCreateParams.builder()
-            .model(model)
-            .maxTokens(16000L)
-            .system(MEAL_SYSTEM_PROMPT)
-            .outputConfig(
-                OutputConfig.builder()
-                    .effort(OutputConfig.Effort.MEDIUM)
-                    .format(JsonOutputFormat.builder().schema(schema()).build())
-                    .build()
+        val content = JSONArray()
+        if (photoJpeg != null) {
+            content.put(
+                JSONObject().put("type", "image").put(
+                    "source",
+                    JSONObject().put("type", "base64").put("media_type", "image/jpeg")
+                        .put("data", android.util.Base64.encodeToString(photoJpeg, android.util.Base64.NO_WRAP)),
+                ),
             )
-            .addUserMessageOfContentBlockParams(blocks)
-            // If a safety check declines the request, let the API retry it on a fallback model.
-            .putAdditionalHeader("anthropic-beta", "server-side-fallback-2026-07-01")
-            .putAdditionalBodyProperty("fallbacks", JsonValue.from("default"))
-            .build()
-
-        val response = try {
-            client.messages().create(params)
-        } catch (e: UnauthorizedException) {
-            throw EstimateException("Your Claude API key was rejected. Check it on the Profile tab.")
-        } catch (e: PermissionDeniedException) {
-            throw EstimateException("This API key isn't allowed to use Claude. Check your account on console.anthropic.com.")
-        } catch (e: RateLimitException) {
-            throw EstimateException("Too many requests right now. Wait a minute and try again.")
-        } catch (e: BadRequestException) {
-            throw EstimateException("Claude couldn't read that request (${e.message}). Try a different photo or description.")
-        } catch (e: OverloadedException) {
-            throw EstimateException("Claude is busy right now. Try again in a moment.")
-        } catch (e: InternalServerException) {
-            throw EstimateException("Claude had a server problem. Try again in a moment.")
-        } catch (e: AnthropicServiceException) {
-            throw EstimateException("Claude returned an error: ${e.message}")
-        } catch (e: AnthropicIoException) {
-            throw EstimateException("No connection to Claude. Check your internet and try again.")
         }
-
-        if (response.stopReason().orElse(null) == StopReason.REFUSAL) {
+        content.put(JSONObject().put("type", "text").put("text", userText(description, photoJpeg != null)))
+        val body = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 16000)
+            .put("system", MEAL_SYSTEM_PROMPT)
+            .put(
+                "output_config",
+                JSONObject().put("effort", "medium")
+                    .put("format", JSONObject().put("type", "json_schema").put("schema", JSONObject(mealSchema()))),
+            )
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+            // If a safety check declines the request, let the API retry it on a fallback model.
+            .put("fallbacks", "default")
+        val res = try {
+            Http.post(
+                "https://api.anthropic.com/v1/messages",
+                mapOf(
+                    "x-api-key" to apiKey,
+                    "anthropic-version" to "2023-06-01",
+                    "anthropic-beta" to "server-side-fallback-2026-07-01",
+                ),
+                body,
+            )
+        } catch (e: Exception) {
+            throw friendlyError("Claude", e)
+        }
+        if (res.optString("stop_reason") == "refusal") {
             throw EstimateException("Claude declined to estimate this one. Try describing the meal in words.")
         }
-        val json = response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
+        val json = res.optJSONArray("content").objects()
+            .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
         parseMeal(json, "Claude")
-    }
-
-    private fun schema(): JsonOutputFormat.Schema {
-        val s = mealSchema()
-        return JsonOutputFormat.Schema.builder()
-            .putAdditionalProperty("type", JsonValue.from("object"))
-            .putAdditionalProperty("properties", JsonValue.from(s["properties"]))
-            .putAdditionalProperty("required", JsonValue.from(s["required"]))
-            .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-            .build()
     }
 }
 

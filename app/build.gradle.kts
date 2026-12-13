@@ -18,7 +18,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Signed with the debug key so it installs over the debug build.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -59,7 +63,6 @@ dependencies {
     implementation("androidx.health.connect:connect-client:1.1.0-alpha10")
 
     // Claude API (food estimates)
-    implementation("com.anthropic:anthropic-java:3.21.0")
 
     testImplementation("junit:junit:4.13.2")
 }
