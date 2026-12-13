@@ -22,6 +22,8 @@ import com.myfit.app.domain.Progression
 import com.myfit.app.domain.Recommendation
 import com.myfit.app.health.HealthConnectManager
 import com.myfit.app.health.HealthSnapshot
+import com.myfit.app.health.WatchSync
+import com.myfit.app.health.WatchWorkout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,6 +114,14 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
     private val _healthData = MutableStateFlow<HealthSnapshot?>(null)
     val healthData: StateFlow<HealthSnapshot?> = _healthData.asStateFlow()
 
+    /** Recent workouts recorded on the watch (Zepp), newest first. */
+    private val _watchWorkouts = MutableStateFlow<List<WatchWorkout>>(emptyList())
+    val watchWorkouts: StateFlow<List<WatchWorkout>> = _watchWorkouts.asStateFlow()
+
+    /** False until the person allows MyFit to read workouts and heart rate (new in 3.0). */
+    private val _canReadWorkouts = MutableStateFlow(true)
+    val canReadWorkouts: StateFlow<Boolean> = _canReadWorkouts.asStateFlow()
+
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
@@ -134,6 +144,11 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
                 if (_healthState.value != HealthState.CONNECTED) return@launch
                 val imported = repo.importBody(health.readBody())
                 _healthData.value = health.snapshot(app.settings.stepSource.value)
+                _canReadWorkouts.value = health.granted().containsAll(health.workoutPermissions)
+                val workouts = WatchSync.recent(health)
+                _watchWorkouts.value = workouts
+                val linked = WatchSync.link(repo, health, workouts)
+                if (linked.isNotEmpty()) toast("Added Zepp heart rate and calories to ${linked.size} workout(s)")
                 if (!silent) {
                     toast(if (imported > 0) "Synced. Imported $imported body reading(s)." else "Synced with Health Connect")
                 }

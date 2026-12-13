@@ -54,7 +54,9 @@ import com.myfit.app.ui.fmt1
 import com.myfit.app.ui.fmtTime
 import com.myfit.app.ui.theme.Fit
 import com.myfit.app.ui.theme.OverlineStyle
+import com.myfit.app.health.WatchWorkout
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -65,6 +67,7 @@ fun TodayScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit, onOpenTab: (Str
     val sessions by vm.sessions.collectAsStateWithLifecycle()
     val targets by vm.targets.collectAsStateWithLifecycle()
     val totals by vm.dayTotals.collectAsStateWithLifecycle()
+    val watchWorkouts by vm.watchWorkouts.collectAsStateWithLifecycle()
 
     // Pull fresh watch data every time Today opens.
     LaunchedEffect(Unit) { vm.refreshHealth(silent = true) }
@@ -96,7 +99,11 @@ fun TodayScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit, onOpenTab: (Str
                     "Pick the days and times you go to the gym, and you'll get a plan built for you.",
                     "Choose gym days",
                 ) { onOpenTab("plan") }
-                todays != null -> WorkoutHero(todays, doneToday, profile?.goal) { onStartWorkout(todayDow) }
+                todays != null -> WorkoutHero(
+                    todays, doneToday, profile?.goal,
+                    zepp = watchWorkouts.firstOrNull { it.start.atZone(ZoneId.systemDefault()).toLocalDate() == today }
+                        .takeIf { !doneToday },
+                ) { onStartWorkout(todayDow) }
                 else -> RestHero(plan, todayDow)
             }
         }
@@ -166,7 +173,7 @@ private fun HeroBox(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun WorkoutHero(day: PlanDayFull, doneToday: Boolean, goal: Goal?, onStart: () -> Unit) {
+private fun WorkoutHero(day: PlanDayFull, doneToday: Boolean, goal: Goal?, zepp: WatchWorkout?, onStart: () -> Unit) {
     val onHero = Fit.colors.onHero
     val minutes = estimateMinutes(day.exercises.map { it.sets to it.restSec }, goal)
     HeroBox {
@@ -188,6 +195,12 @@ private fun WorkoutHero(day: PlanDayFull, doneToday: Boolean, goal: Goal?, onSta
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (zepp != null) {
+                Pill(
+                    "Zepp workout found · ${zepp.minutes} min" + (zepp.avgHr?.let { " · $it bpm" } ?: "") + (zepp.kcal?.let { " · $it kcal" } ?: ""),
+                    onHero.copy(alpha = 0.18f), onHero,
+                )
+            }
             Spacer(Modifier.height(2.dp))
             Button(
                 onClick = onStart,
@@ -196,7 +209,14 @@ private fun WorkoutHero(day: PlanDayFull, doneToday: Boolean, goal: Goal?, onSta
             ) {
                 Icon(painterResource(R.drawable.ic_bolt), contentDescription = null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (doneToday) "Train again" else "Start workout", fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        doneToday -> "Train again"
+                        zepp != null -> "Log your sets"
+                        else -> "Start workout"
+                    },
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
     }

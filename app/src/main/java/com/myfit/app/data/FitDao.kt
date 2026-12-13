@@ -97,11 +97,20 @@ abstract class FitDao {
     @Query("UPDATE workout_session SET finishedAt = :at WHERE id = :id")
     abstract suspend fun finishSession(id: Long, at: Long)
 
+    @Query("UPDATE workout_session SET startedAt = :start, finishedAt = :end, avgHr = :avgHr, maxHr = :maxHr, kcal = :kcal, watchId = :watchId WHERE id = :id")
+    abstract suspend fun attachWatch(id: Long, start: Long, end: Long, avgHr: Int?, maxHr: Int?, kcal: Int?, watchId: String)
+
     @Query("DELETE FROM workout_session WHERE id = :id")
     abstract suspend fun deleteSession(id: Long)
 
     @Query("SELECT * FROM workout_session WHERE finishedAt IS NOT NULL ORDER BY startedAt DESC")
     abstract fun finishedSessions(): Flow<List<WorkoutSession>>
+
+    @Query("SELECT * FROM workout_session WHERE finishedAt IS NOT NULL AND watchId IS NULL AND epochDay >= :fromDay")
+    abstract suspend fun unlinkedSessions(fromDay: Long): List<WorkoutSession>
+
+    @Query("SELECT watchId FROM workout_session WHERE watchId IS NOT NULL")
+    abstract suspend fun linkedWatchIds(): List<String>
 
     // Sets
     @Insert

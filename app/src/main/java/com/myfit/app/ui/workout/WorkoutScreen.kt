@@ -225,6 +225,12 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
             } else if (block.sets.isEmpty()) {
                 OutlinedButton(onClick = { showSwap = true }, modifier = Modifier.fillMaxWidth()) { Text("Machine taken? Swap exercise") }
             }
+            if (block.sets.isEmpty()) {
+                // For logging afterwards (e.g. after a Zepp workout): one tap if it went as suggested, then fix any set.
+                TextButton(onClick = { vm.logAsSuggested(block) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Did it as suggested? Log all ${pe.sets} sets")
+                }
+            }
 
             block.sets.forEachIndexed { i, set ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

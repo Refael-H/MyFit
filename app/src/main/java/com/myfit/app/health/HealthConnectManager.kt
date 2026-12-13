@@ -8,6 +8,7 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -28,6 +29,20 @@ data class BodyReading(val epochDay: Long, val weightKg: Float?, val bodyFatPct:
 
 /** Steps today from one app (watch, phone…) as stored in Health Connect. */
 data class StepSource(val pkg: String, val label: String, val steps: Long, val lastAt: Instant?)
+
+/** A workout recorded by another app (the Zepp watch) and stored in Health Connect. */
+data class WatchWorkout(
+    val id: String,
+    val title: String,
+    val source: String,
+    val start: Instant,
+    val end: Instant,
+    val avgHr: Int?,
+    val maxHr: Int?,
+    val kcal: Int?,
+) {
+    val minutes: Long get() = Duration.between(start, end).toMinutes()
+}
 
 data class HealthSnapshot(
     val stepsToday: Long?,
@@ -58,6 +73,14 @@ class HealthConnectManager(private val context: Context) {
         HealthPermission.getReadPermission(RestingHeartRateRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
+    )
+
+    /** Needed to pull watch workouts; added in 3.0, so older installs must allow them once. */
+    val workoutPermissions: Set<String> = setOf(
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(HeartRateRecord::class),
     )
 
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
@@ -121,6 +144,57 @@ class HealthConnectManager(private val context: Context) {
         return records.groupBy { it.metadata.dataOrigin.packageName }.map { (pkg, rs) ->
             StepSource(pkg, appLabel(pkg), rs.sumOf { it.count }, rs.maxOfOrNull { it.endTime })
         }.sortedByDescending { it.steps }
+    }
+
+    /**
+     * Workouts other apps (Zepp) saved to Health Connect since [since], newest first, with heart rate and calories.
+     * Zepp shares the time, type, heart rate and calories of a workout, but not the weights or reps.
+     */
+    suspend fun watchWorkouts(since: Instant): List<WatchWorkout> {
+        val sessions = client.readRecords(
+            ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(since, Instant.now()))
+        ).records.filter { it.metadata.dataOrigin.packageName != context.packageName }
+        return sessions.map { r ->
+            val range = TimeRangeFilter.between(r.startTime, r.endTime)
+            val hr = runCatching {
+                client.aggregate(AggregateRequest(setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MAX), range))
+            }.getOrNull()
+            val kcal = runCatching {
+                client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), range))[
+                    ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL
+                ]?.inKilocalories
+            }.getOrNull()
+            WatchWorkout(
+                id = r.metadata.id,
+                title = r.title?.takeIf { it.isNotBlank() } ?: typeName(r.exerciseType),
+                source = appLabel(r.metadata.dataOrigin.packageName),
+                start = r.startTime,
+                end = r.endTime,
+                avgHr = hr?.get(HeartRateRecord.BPM_AVG)?.toInt(),
+                maxHr = hr?.get(HeartRateRecord.BPM_MAX)?.toInt(),
+                kcal = kcal?.toInt()?.takeIf { it > 0 },
+            )
+        }.sortedByDescending { it.start }
+    }
+
+    private fun typeName(type: Int): String = when (type) {
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "Strength training"
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "Weightlifting"
+        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "Calisthenics"
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Run"
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Walk"
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "Cycling"
+        else -> "Workout"
+    }
+
+    /** The watch workout that best matches a MyFit session (most time overlapping, or nearest on the same day). */
+    fun bestMatch(workouts: List<WatchWorkout>, start: Instant, end: Instant): WatchWorkout? {
+        val day = start.atZone(zone).toLocalDate()
+        return workouts.filter { it.start.atZone(zone).toLocalDate() == day }.maxByOrNull { w ->
+            val overlap = Duration.between(maxOf(w.start, start), minOf(w.end, end)).toMinutes()
+            if (overlap > 0) 100_000 + overlap else -Duration.between(w.end, start).abs().toMinutes()
+        }
     }
 
     private fun appLabel(pkg: String): String = KNOWN[pkg] ?: runCatching {

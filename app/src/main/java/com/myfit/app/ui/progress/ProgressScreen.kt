@@ -210,7 +210,10 @@ private fun SessionRow(s: WorkoutSession, sets: List<SetLog>) {
             Text(fmtDate(s.epochDay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
-            "${sets.size} sets · ${fmtVolume(volume)}" + (minutes?.let { " · $it min" } ?: ""),
+            "${sets.size} sets · ${fmtVolume(volume)}" + (minutes?.let { " · $it min" } ?: "") +
+                (s.avgHr?.let { "\n♥ $it bpm avg" + (s.maxHr?.let { m -> ", $m max" } ?: "") } ?: "") +
+                (s.kcal?.let { " · $it kcal" } ?: ""),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -133,6 +133,15 @@ class FitRepository(private val dao: FitDao) {
 
     suspend fun deleteSession(sessionId: Long) = dao.deleteSession(sessionId)
 
+    suspend fun unlinkedSessions(fromDay: Long): List<WorkoutSession> = dao.unlinkedSessions(fromDay)
+    suspend fun linkedWatchIds(): List<String> = dao.linkedWatchIds()
+
+    /** Uses the watch workout's times, heart rate and calories for this session. */
+    suspend fun attachWatch(sessionId: Long, w: com.myfit.app.health.WatchWorkout): WorkoutSession? {
+        dao.attachWatch(sessionId, w.start.toEpochMilli(), w.end.toEpochMilli(), w.avgHr, w.maxHr, w.kcal, w.id)
+        return dao.session(sessionId)
+    }
+
     // Food
     fun foodFor(day: Long): Flow<List<FoodEntry>> = dao.foodForDay(day)
     fun dayTotals(fromDay: Long): Flow<List<DayTotal>> = dao.dayTotals(fromDay)

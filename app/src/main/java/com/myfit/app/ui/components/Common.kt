@@ -332,6 +332,14 @@ fun HealthConnectCard(vm: AppViewModel, compact: Boolean = false) {
                         TextButton(onClick = { launcher.launch(vm.health.permissions) }) { Text("Permissions") }
                     }
                 } else {
+                    val canReadWorkouts by vm.canReadWorkouts.collectAsStateWithLifecycle()
+                    if (!canReadWorkouts) {
+                        Text(
+                            "New: MyFit can pull your Zepp workouts (time, heart rate, calories). Allow it once:",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        FilledTonalButton(onClick = { launcher.launch(vm.health.permissions) }) { Text("Allow Zepp workouts") }
+                    }
                     val d = data
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Stat("Steps", d?.stepsToday?.let { "%,d".format(it) } ?: "—")

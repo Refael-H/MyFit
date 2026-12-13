@@ -109,6 +109,11 @@ data class WorkoutSession(
     val title: String,
     val startedAt: Long,
     val finishedAt: Long? = null,
+    /** Filled in from a matching watch (Zepp) workout in Health Connect. */
+    val avgHr: Int? = null,
+    val maxHr: Int? = null,
+    val kcal: Int? = null,
+    val watchId: String? = null,
 )
 
 /** One logged set. For timed exercises (plank) [reps] holds seconds. */

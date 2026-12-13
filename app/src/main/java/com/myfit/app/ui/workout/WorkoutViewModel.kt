@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.myfit.app.MyFitApp
+import com.myfit.app.health.WatchSync
 import com.myfit.app.data.PlanExercise
 import com.myfit.app.data.Profile
 import com.myfit.app.data.SetLog
@@ -135,6 +136,15 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
         }
     }
 
+    /** Logging after a Zepp workout: records the remaining sets at the suggested weight and reps, without rest timers. */
+    fun logAsSuggested(block: ExerciseBlock) {
+        viewModelScope.launch {
+            repeat((block.plan.sets - block.sets.size).coerceAtLeast(0)) {
+                repo.logSet(_state.value.sessionId, block.exercise.id, block.rec.weightKg, block.plan.repsMax)
+            }
+        }
+    }
+
     fun deleteSet(set: SetLog) {
         viewModelScope.launch { repo.deleteSet(set.id) }
     }
@@ -180,14 +190,24 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
                 return@launch
             }
             val session = repo.finish(id)
-            val synced = session?.finishedAt?.let { end ->
+            // If Zepp recorded this workout, take its time, heart rate and calories, and don't add a second
+            // copy to Health Connect. Otherwise save MyFit's own session there.
+            val watch = WatchSync.recent(app.health, days = 30)
+            val linked = WatchSync.link(repo, app.health, watch).firstOrNull { it.id == id }
+            val synced = if (linked != null || watch.isNotEmpty()) false else session?.finishedAt?.let { end ->
                 app.health.writeWorkout(session.title, Instant.ofEpochMilli(session.startedAt), Instant.ofEpochMilli(end))
             } ?: false
+            val s = linked ?: session
             val volume = sets.sumOf { (it.weightKg * it.reps).toDouble() }.toFloat()
-            val minutes = session?.finishedAt?.let { (it - session.startedAt) / 60_000 } ?: 0
+            val minutes = s?.finishedAt?.let { (it - s.startedAt) / 60_000 } ?: 0
             onFinished(
                 "Workout saved: ${sets.size} sets, ${fmtKg(volume)} kg lifted, $minutes min" +
-                    if (synced) " · sent to Health Connect" else ""
+                    when {
+                        linked != null -> " · matched your Zepp workout" +
+                            (linked.avgHr?.let { ", avg $it bpm" } ?: "") + (linked.kcal?.let { ", $it kcal" } ?: "")
+                        synced -> " · sent to Health Connect"
+                        else -> ""
+                    }
             )
         }
     }
