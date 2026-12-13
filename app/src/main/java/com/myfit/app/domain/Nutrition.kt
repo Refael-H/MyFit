@@ -1,6 +1,7 @@
 package com.myfit.app.domain
 
 import com.myfit.app.data.Profile
+import com.myfit.app.data.ageYears
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -20,7 +21,7 @@ object Nutrition {
      */
     fun targets(profile: Profile, weightKg: Float?): NutritionTargets? {
         val w = weightKg ?: return null
-        val bmr = 10f * w + 6.25f * profile.heightCm - 5f * profile.age + if (profile.sex == Sex.MALE) 5f else -161f
+        val bmr = 10f * w + 6.25f * profile.heightCm - 5f * profile.ageYears() + if (profile.sex == Sex.MALE) 5f else -161f
         val maintenance = bmr * profile.activity.factor
         val goalFactor = when (profile.goal) {
             Goal.FAT_LOSS -> 0.80f

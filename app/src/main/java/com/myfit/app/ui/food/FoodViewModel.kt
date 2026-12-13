@@ -93,7 +93,7 @@ class FoodViewModel(private val app: MyFitApp) : ViewModel() {
     fun estimate(description: String) {
         val key = app.settings.apiKey.value
         if (key.isBlank()) {
-            _estimate.value = EstimateUi(error = "Add your Claude API key on the Me tab first.")
+            _estimate.value = EstimateUi(error = "Add an AI key on the Profile tab first.")
             return
         }
         if (description.isBlank() && photoJpeg == null) {

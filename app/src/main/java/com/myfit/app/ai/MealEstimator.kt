@@ -95,7 +95,7 @@ class MealEstimator(apiKey: String) {
         val response = try {
             client.messages().create(params)
         } catch (e: UnauthorizedException) {
-            throw EstimateException("Your Claude API key was rejected. Check it on the Me tab.")
+            throw EstimateException("Your Claude API key was rejected. Check it on the Profile tab.")
         } catch (e: PermissionDeniedException) {
             throw EstimateException("This API key isn't allowed to use Claude. Check your account on console.anthropic.com.")
         } catch (e: RateLimitException) {

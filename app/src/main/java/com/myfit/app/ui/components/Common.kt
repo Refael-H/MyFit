@@ -279,7 +279,7 @@ fun fmtVolume(kg: Double): String =
 
 /**
  * Health Connect status. The full version (Today) shows the watch numbers;
- * the compact one (Me tab) only shows the connection and a permissions button.
+ * the compact one (Profile tab) only shows the connection and a permissions button.
  */
 @Composable
 fun HealthConnectCard(vm: AppViewModel, compact: Boolean = false) {

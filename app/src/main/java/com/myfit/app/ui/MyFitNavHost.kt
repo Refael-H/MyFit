@@ -46,7 +46,7 @@ private val tabs = listOf(
     Tab("plan", "Plan") { Icon(painterResource(R.drawable.ic_dumbbell), contentDescription = null) },
     Tab("food", "Food") { Icon(painterResource(R.drawable.ic_food), contentDescription = null) },
     Tab("progress", "Progress") { Icon(painterResource(R.drawable.ic_trend), contentDescription = null) },
-    Tab("me", "Me") { Icon(Icons.Filled.Person, contentDescription = null) },
+    Tab("me", "Profile") { Icon(Icons.Filled.Person, contentDescription = null) },
 )
 
 private fun NavHostController.openTab(route: String) = navigate(route) {
@@ -111,7 +111,12 @@ fun MyFitNavHost() {
             composable("plan") { PlanScreen(vm, onStartWorkout = { nav.navigate("workout/$it") }) }
             composable("food") { FoodScreen(vm, onOpenProfile = { nav.openTab("me") }) }
             composable("progress") { ProgressScreen(vm, onOpenTab = { nav.openTab(it) }) }
-            composable("me") { ProfileScreen(vm) }
+            composable("me") {
+                ProfileScreen(vm, onOpenBody = {
+                    vm.showBody(true)
+                    nav.openTab("progress")
+                })
+            }
             composable(
                 "workout/{day}",
                 arguments = listOf(navArgument("day") { type = NavType.IntType }),

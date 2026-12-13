@@ -21,7 +21,13 @@ data class Profile(
     val experience: Experience = Experience.BEGINNER,
     @ColumnInfo(defaultValue = "MODERATE")
     val activity: ActivityLevel = ActivityLevel.MODERATE,
+    /** Date of birth as an epoch day. Age is worked out from it, so it never goes stale. */
+    val birthEpochDay: Long? = null,
 )
+
+/** Age today, from the date of birth (or the old stored age if there is no date yet). */
+fun Profile.ageYears(today: java.time.LocalDate = java.time.LocalDate.now()): Int =
+    birthEpochDay?.let { java.time.Period.between(java.time.LocalDate.ofEpochDay(it), today).years } ?: age
 
 /** One logged meal or snack. */
 @Entity(tableName = "food_entry", indices = [Index("epochDay")])

@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlanExercise::class, WorkoutSession::class, SetLog::class,
         FoodEntry::class, SavedMeal::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,9 +39,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3: date of birth instead of a typed age. Starts from the old age (mid-year guess). */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `profile` ADD COLUMN `birthEpochDay` INTEGER")
+                db.execSQL("UPDATE `profile` SET `birthEpochDay` = CAST(strftime('%s', 'now') / 86400 AS INTEGER) - CAST(`age` * 365.25 AS INTEGER) - 182")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "myfit.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

@@ -144,7 +144,7 @@ private fun DaySummary(entries: List<FoodEntry>, targets: NutritionTargets?, bur
         if (targets == null) {
             Text("$kcal kcal eaten", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Add your weight on the Me tab to get daily targets.",
+                "Log a weigh-in on Progress → Body to get daily targets.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
