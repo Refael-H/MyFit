@@ -29,6 +29,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -334,6 +339,26 @@ fun HealthConnectCard(vm: AppViewModel, compact: Boolean = false) {
                         Stat("Resting HR", d?.restingHr?.let { "$it" } ?: "—")
                         Stat("Active kcal", d?.activeKcalToday?.toInt()?.toString() ?: "—")
                     }
+                    if (d?.stepsSource != null) {
+                        var pick by remember { mutableStateOf(false) }
+                        val at = d.stepsAt?.atZone(java.time.ZoneId.systemDefault())?.toLocalTime()
+                            ?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Steps from ${d.stepsSource}" + (at?.let { " · last sync $it" } ?: ""),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (d.stepSources.size > 1) TextButton(onClick = { pick = true }) { Text("Change") }
+                        }
+                        Text(
+                            "Your watch counts live, and Zepp sends steps to Health Connect every so often, so the watch can be a little ahead. Press Sync to catch up.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (pick) StepSourceDialog(d, vm) { pick = false }
+                    }
                 }
             }
         }
@@ -358,6 +383,39 @@ fun ExerciseDetailDialog(ex: Exercise, pe: PlanExercise?, rec: Recommendation?, 
                 }
                 Text("How to", style = MaterialTheme.typography.titleSmall)
                 ex.cues.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+    )
+}
+
+/** Pick which app's step count to show (watch, phone, …), with today's count from each. */
+@Composable
+private fun StepSourceDialog(d: com.myfit.app.health.HealthSnapshot, vm: AppViewModel, onDismiss: () -> Unit) {
+    val current by vm.stepSource.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        title = { Text("Count steps from") },
+        text = {
+            Column {
+                d.stepSources.forEach { s ->
+                    val selected = current == s.pkg || (current == null && s.label == d.stepsSource)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { vm.setStepSource(s.pkg); onDismiss() }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Text(s.label, Modifier.padding(start = 8.dp).weight(1f))
+                        Text("%,d".format(s.steps), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text(
+                    "Health Connect gets steps from more than one app. Pick your watch to match what it shows.",
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
     )

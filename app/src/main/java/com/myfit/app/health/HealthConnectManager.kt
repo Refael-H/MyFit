@@ -26,8 +26,15 @@ import java.time.ZoneOffset
 
 data class BodyReading(val epochDay: Long, val weightKg: Float?, val bodyFatPct: Float?)
 
+/** Steps today from one app (watch, phone…) as stored in Health Connect. */
+data class StepSource(val pkg: String, val label: String, val steps: Long, val lastAt: Instant?)
+
 data class HealthSnapshot(
     val stepsToday: Long?,
+    /** Which app the step count comes from, and when it last sent data. */
+    val stepsSource: String? = null,
+    val stepsAt: Instant? = null,
+    val stepSources: List<StepSource> = emptyList(),
     val activeKcalToday: Double?,
     val sleepLastNight: Duration?,
     val restingHr: Long?,
@@ -96,12 +103,41 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
-    suspend fun snapshot(): HealthSnapshot {
+    /**
+     * Today's steps per app. Health Connect's combined total can mix the phone's own step counter with the watch,
+     * which is why it may not match the watch. Reading per app lets us show exactly the watch's number.
+     */
+    suspend fun stepSources(): List<StepSource> {
+        val start = LocalDate.now().atStartOfDay(zone).toInstant()
+        val records = mutableListOf<StepsRecord>()
+        var token: String? = null
+        do {
+            val page = client.readRecords(
+                ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.between(start, Instant.now()), pageToken = token)
+            )
+            records += page.records
+            token = page.pageToken
+        } while (token != null)
+        return records.groupBy { it.metadata.dataOrigin.packageName }.map { (pkg, rs) ->
+            StepSource(pkg, appLabel(pkg), rs.sumOf { it.count }, rs.maxOfOrNull { it.endTime })
+        }.sortedByDescending { it.steps }
+    }
+
+    private fun appLabel(pkg: String): String = KNOWN[pkg] ?: runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
+    /** [preferredPkg]: the app to take steps from; null picks Zepp when it has data. */
+    suspend fun snapshot(preferredPkg: String? = null): HealthSnapshot {
         val now = Instant.now()
         val startOfDay = LocalDate.now().atStartOfDay(zone).toInstant()
         val today = TimeRangeFilter.between(startOfDay, now)
 
-        val steps = runCatching {
+        val sources = runCatching { stepSources() }.getOrDefault(emptyList())
+        val chosen = sources.firstOrNull { it.pkg == preferredPkg }
+            ?: sources.firstOrNull { it.pkg == ZEPP }
+        val steps = chosen?.steps ?: runCatching {
             client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), today))[StepsRecord.COUNT_TOTAL]
         }.getOrNull()
 
@@ -124,7 +160,26 @@ class HealthConnectManager(private val context: Context) {
             ).records.maxByOrNull { it.time }?.beatsPerMinute
         }.getOrNull()
 
-        return HealthSnapshot(steps, kcal, sleep, rhr)
+        return HealthSnapshot(
+            stepsToday = steps,
+            stepsSource = chosen?.label ?: if (sources.size > 1) "all apps combined" else sources.firstOrNull()?.label,
+            stepsAt = chosen?.lastAt ?: sources.maxOfOrNull { it.lastAt ?: Instant.EPOCH },
+            stepSources = sources,
+            activeKcalToday = kcal,
+            sleepLastNight = sleep,
+            restingHr = rhr,
+        )
+    }
+
+    companion object {
+        const val ZEPP = "com.huami.watch.hmwatchmanager"
+        private val KNOWN = mapOf(
+            ZEPP to "Zepp (your watch)",
+            "com.google.android.apps.fitness" to "Google Fit",
+            "com.google.android.apps.healthdata" to "This phone",
+            "com.sec.android.app.shealth" to "Samsung Health",
+            "com.myfit.app" to "MyFit",
+        )
     }
 
     private fun offset(at: Instant): ZoneOffset = zone.rules.getOffset(at)

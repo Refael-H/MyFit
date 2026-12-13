@@ -115,7 +115,7 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
                 }
                 if (_healthState.value != HealthState.CONNECTED) return@launch
                 val imported = repo.importBody(health.readBody())
-                _healthData.value = health.snapshot()
+                _healthData.value = health.snapshot(app.settings.stepSource.value)
                 if (!silent) {
                     toast(if (imported > 0) "Synced. Imported $imported body reading(s)." else "Synced with Health Connect")
                 }
@@ -125,6 +125,13 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
                 _syncing.value = false
             }
         }
+    }
+
+    val stepSource: StateFlow<String?> = app.settings.stepSource
+
+    fun setStepSource(pkg: String?) {
+        app.settings.setStepSource(pkg)
+        refreshHealth(silent = true)
     }
 
     fun saveProfile(profile: Profile, currentWeightKg: Float?) {

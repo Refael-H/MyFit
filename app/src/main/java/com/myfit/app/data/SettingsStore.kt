@@ -18,7 +18,18 @@ class SettingsStore(context: Context) {
         _apiKey.value = trimmed
     }
 
+    private val _stepSource = MutableStateFlow(prefs.getString(KEY_STEPS, null))
+
+    /** The app whose step count is shown (package name), or null for "your watch if available". */
+    val stepSource: StateFlow<String?> = _stepSource.asStateFlow()
+
+    fun setStepSource(pkg: String?) {
+        prefs.edit().putString(KEY_STEPS, pkg).apply()
+        _stepSource.value = pkg
+    }
+
     private companion object {
         const val KEY_API = "claude_api_key"
+        const val KEY_STEPS = "step_source"
     }
 }
