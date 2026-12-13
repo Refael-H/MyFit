@@ -255,12 +255,13 @@ private fun RestHero(plan: List<PlanDayFull>, todayDow: Int) {
     }
 }
 
-/** Mon–Sun: gym days have a ring, completed days are filled, today is labelled in colour. */
+/** Sun–Sat: gym days have a ring, completed days are filled, today is labelled in colour. */
 @Composable
 private fun WeekStrip(plan: List<PlanDayFull>, sessions: List<WorkoutSession>, today: LocalDate) {
-    val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    val weekStart = com.myfit.app.domain.Week.start(today)
     val gymDays = plan.map { it.day.dayOfWeek }.toSet()
-    val doneDays = sessions.filter { it.epochDay >= weekStart.toEpochDay() }.map { (it.epochDay - weekStart.toEpochDay()).toInt() + 1 }.toSet()
+    val doneDays = sessions.filter { it.epochDay >= weekStart.toEpochDay() }
+        .map { LocalDate.ofEpochDay(it.epochDay).dayOfWeek.value }.toSet()
     val primary = MaterialTheme.colorScheme.primary
     SectionCard("This week", action = {
         Text(
@@ -270,7 +271,7 @@ private fun WeekStrip(plan: List<PlanDayFull>, sessions: List<WorkoutSession>, t
         )
     }) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (d in 1..7) {
+            for (d in com.myfit.app.domain.Week.DAYS) {
                 val isToday = d == today.dayOfWeek.value
                 val done = d in doneDays
                 val gym = d in gymDays

@@ -23,7 +23,7 @@ class FitRepository(private val dao: FitDao) {
 
     val plan: Flow<List<PlanDayFull>> =
         combine(dao.planDays(), dao.planExercises(), dao.schedule()) { days, exercises, slots ->
-            days.map { d ->
+            days.sortedBy { com.myfit.app.domain.Week.index(it.dayOfWeek) }.map { d ->
                 PlanDayFull(
                     day = d,
                     slot = slots.find { it.dayOfWeek == d.dayOfWeek },

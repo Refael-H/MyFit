@@ -42,3 +42,15 @@ enum class MealType(val label: String) {
         }
     }
 }
+
+/** The week runs Sunday to Saturday. Days use java.time numbering: 1 = Monday … 7 = Sunday. */
+object Week {
+    /** Day numbers in display order, Sunday first. */
+    val DAYS: List<Int> = listOf(7, 1, 2, 3, 4, 5, 6)
+
+    /** 0 for Sunday, 6 for Saturday. */
+    fun index(dayOfWeek: Int): Int = dayOfWeek % 7
+
+    /** The Sunday on or before [date]. */
+    fun start(date: java.time.LocalDate): java.time.LocalDate = date.minusDays(index(date.dayOfWeek.value).toLong())
+}

@@ -70,7 +70,7 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
             SectionCard("Gym days", action = {
                 Pill("${schedule.size} / week", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
             }) {
-                for (day in 1..7) {
+                for (day in com.myfit.app.domain.Week.DAYS) {
                     val slot = schedule.find { it.dayOfWeek == day }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

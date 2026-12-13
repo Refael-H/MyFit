@@ -18,9 +18,9 @@ data class GeneratedDay(
 object PlanGenerator {
 
     private enum class Template(val title: String, val ids: List<String>) {
-        FULL_A("Full body A", listOf("squat", "bench", "row", "lateral_raise", "curl", "plank")),
-        FULL_B("Full body B", listOf("rdl", "ohp", "lat_pulldown", "lunge", "pushdown", "plank")),
-        FULL_C("Full body C", listOf("leg_press", "incline_db", "cable_row", "leg_curl", "face_pull", "plank")),
+        FULL_A("Full body A", listOf("squat", "bench", "row", "lateral_raise", "curl", "pushdown", "plank")),
+        FULL_B("Full body B", listOf("rdl", "ohp", "lat_pulldown", "lunge", "pushdown", "hammer_curl", "plank")),
+        FULL_C("Full body C", listOf("leg_press", "incline_db", "cable_row", "leg_curl", "face_pull", "db_shoulder_press", "plank")),
         UPPER_A("Upper A", listOf("bench", "row", "ohp", "lat_pulldown", "pushdown", "curl")),
         UPPER_B("Upper B", listOf("incline_db", "cable_row", "db_shoulder_press", "lateral_raise", "face_pull", "curl")),
         LOWER_A("Lower A", listOf("squat", "rdl", "leg_curl", "calf_raise", "plank")),
@@ -78,7 +78,7 @@ object PlanGenerator {
     }
 
     fun generate(daysOfWeek: List<Int>, goal: Goal, experience: Experience): List<GeneratedDay> {
-        val days = daysOfWeek.distinct().sorted()
+        val days = daysOfWeek.distinct().sortedBy { Week.index(it) }
         return days.zip(split(days.size)).map { (day, template) ->
             val g = if (template == Template.CONDITIONING) Goal.FAT_LOSS else goal
             GeneratedDay(

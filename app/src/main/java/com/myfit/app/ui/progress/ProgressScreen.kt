@@ -95,7 +95,7 @@ private fun LiftsSection(vm: AppViewModel, header: @Composable () -> Unit, onOpe
     ScreenScaffold(title = "Progress", header = header) {
         item {
             val today = LocalDate.now()
-            val weekStart = today.minusDays((today.dayOfWeek.value - 1).toLong()).toEpochDay()
+            val weekStart = com.myfit.app.domain.Week.start(today).toEpochDay()
             val volume = sets.sumOf { (it.weightKg * it.reps).toDouble() }
             SectionCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
