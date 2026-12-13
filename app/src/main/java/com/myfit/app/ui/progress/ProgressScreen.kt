@@ -153,7 +153,7 @@ private fun ExerciseProgressCard(ex: Exercise, sets: List<SetLog>) {
 
     SectionCard(modifier = Modifier.clip(MaterialTheme.shapes.large).clickable { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ExerciseAnimation(ex.pattern, ex.equipment, Modifier.size(52.dp).clip(MaterialTheme.shapes.small), animate = false)
+            ExerciseAnimation(ex, Modifier.size(52.dp).clip(MaterialTheme.shapes.small), animate = false)
             Column(Modifier.padding(start = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(ex.name, style = MaterialTheme.typography.titleSmall)
                 if (best != null) {

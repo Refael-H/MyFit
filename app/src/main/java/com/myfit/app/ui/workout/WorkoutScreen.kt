@@ -201,7 +201,7 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.clickable { showInfo = true }, verticalAlignment = Alignment.CenterVertically) {
-                ExerciseAnimation(ex.pattern, ex.equipment, Modifier.size(84.dp).clip(MaterialTheme.shapes.medium), animate = !done)
+                ExerciseAnimation(ex, Modifier.size(84.dp).clip(MaterialTheme.shapes.medium), animate = !done)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(ex.name, style = MaterialTheme.typography.titleMedium)
                     Text(targetText(pe, ex), style = MaterialTheme.typography.bodySmall)

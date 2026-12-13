@@ -129,7 +129,7 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ExerciseAnimation(ex.pattern, ex.equipment, Modifier.size(56.dp).clip(MaterialTheme.shapes.medium), animate = false)
+                        ExerciseAnimation(ex, Modifier.size(56.dp).clip(MaterialTheme.shapes.medium), animate = false)
                         Column(Modifier.padding(start = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(ex.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(targetText(pe, ex), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

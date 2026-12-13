@@ -60,4 +60,6 @@ dependencies {
 
     // Claude API (food estimates)
     implementation("com.anthropic:anthropic-java:3.21.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

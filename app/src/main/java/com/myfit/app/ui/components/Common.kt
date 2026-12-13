@@ -349,7 +349,7 @@ fun ExerciseDetailDialog(ex: Exercise, pe: PlanExercise?, rec: Recommendation?, 
         title = { Text(ex.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExerciseAnimation(ex.pattern, ex.equipment, Modifier.fillMaxWidth().height(220.dp).clip(MaterialTheme.shapes.medium))
+                ExerciseAnimation(ex, Modifier.fillMaxWidth().height(220.dp).clip(MaterialTheme.shapes.medium))
                 Text("Works: " + ex.muscles.joinToString { it.label }, style = MaterialTheme.typography.bodySmall)
                 if (pe != null) Text(targetText(pe, ex), fontWeight = FontWeight.SemiBold)
                 if (rec != null) {
