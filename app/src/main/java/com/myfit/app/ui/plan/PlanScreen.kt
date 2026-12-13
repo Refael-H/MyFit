@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import com.myfit.app.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +45,7 @@ import com.myfit.app.ui.components.ScreenScaffold
 import com.myfit.app.ui.components.SectionCard
 import com.myfit.app.ui.theme.OverlineStyle
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.FilledTonalButton
+import com.myfit.app.ui.components.FilledTonalButton
 import androidx.compose.ui.draw.clip
 import com.myfit.app.ui.components.targetText
 import com.myfit.app.ui.components.weightText

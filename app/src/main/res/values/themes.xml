@@ -1,4 +1,4 @@
 <resources>
     <style name="Theme.MyFit" parent="android:Theme.Material.Light.NoActionBar" />
-    <color name="ic_launcher_background">#F0532C</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

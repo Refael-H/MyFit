@@ -34,11 +34,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -89,7 +87,7 @@ fun ScreenScaffold(
     bottomPadding: Dp = 24.dp,
     content: LazyListScope.() -> Unit,
 ) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(containerColor = Color.Transparent) { padding ->
         LazyColumn(
             Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = bottomPadding),
@@ -97,7 +95,8 @@ fun ScreenScaffold(
         ) {
             item(key = "screen-header") {
                 Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Leaves room on the right for the floating menu button.
+                    Row(Modifier.padding(end = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             if (subtitle != null) {
                                 Text(subtitle.uppercase(), style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -121,21 +120,15 @@ fun SectionCard(
     action: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (title != null || action != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (title != null) Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    else Spacer(Modifier.weight(1f))
-                    action?.invoke(this)
-                }
+    GlassCard(modifier) {
+        if (title != null || action != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (title != null) Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                else Spacer(Modifier.weight(1f))
+                action?.invoke(this)
             }
-            content()
         }
+        content()
     }
 }
 

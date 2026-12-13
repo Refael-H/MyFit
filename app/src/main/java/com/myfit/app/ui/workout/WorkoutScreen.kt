@@ -23,7 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.myfit.app.ui.components.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +66,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import com.myfit.app.ui.components.ExerciseDetailDialog
 import com.myfit.app.ui.components.targetText
 import com.myfit.app.ui.components.weightText
@@ -75,7 +77,7 @@ import com.myfit.app.domain.Exercises
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedButton
+import com.myfit.app.ui.components.OutlinedButton
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +104,7 @@ fun WorkoutScreen(dayOfWeek: Int, onDone: (String) -> Unit, onBack: () -> Unit) 
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(s.title.ifBlank { "Workout" }) },
@@ -109,6 +112,7 @@ fun WorkoutScreen(dayOfWeek: Int, onDone: (String) -> Unit, onBack: () -> Unit) 
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = { TextButton(onClick = { confirmFinish = true }) { Text("Finish") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
             )
         },
     ) { padding ->
@@ -200,11 +204,7 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
     }
     val step = if (ex.increment > 0f) ex.increment else 1f
 
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    com.myfit.app.ui.components.GlassCard(padding = 0.dp) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.clickable { showInfo = true }, verticalAlignment = Alignment.CenterVertically) {
                 ExerciseAnimation(ex, Modifier.size(84.dp).clip(MaterialTheme.shapes.medium), animate = !done)
