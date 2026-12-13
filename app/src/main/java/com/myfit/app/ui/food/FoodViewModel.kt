@@ -14,7 +14,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.myfit.app.MyFitApp
 import com.myfit.app.ai.EstimateException
 import com.myfit.app.ai.MealEstimate
-import com.myfit.app.ai.MealEstimator
+import com.myfit.app.ai.MealAis
 import com.myfit.app.data.FoodEntry
 import com.myfit.app.data.SavedMeal
 import com.myfit.app.domain.MealType
@@ -72,7 +72,7 @@ class FoodViewModel(private val app: MyFitApp) : ViewModel() {
         _meal.value = m
     }
 
-    /** Loads a photo, scales it down (long side ≤ 1568 px) and keeps it as JPEG for Claude. */
+    /** Loads a photo, scales it down (long side ≤ 1568 px) and keeps it as JPEG for the AI. */
     fun setPhoto(context: Context, uri: Uri) {
         viewModelScope.launch {
             try {
@@ -103,7 +103,8 @@ class FoodViewModel(private val app: MyFitApp) : ViewModel() {
         _estimate.value = EstimateUi(busy = true)
         viewModelScope.launch {
             _estimate.value = try {
-                EstimateUi(result = MealEstimator(key).estimate(description, photoJpeg))
+                val p = app.settings.provider.value
+                EstimateUi(result = MealAis.create(p, key, app.settings.models.value[p]).estimate(description, photoJpeg))
             } catch (e: EstimateException) {
                 EstimateUi(error = e.message)
             } catch (e: Exception) {

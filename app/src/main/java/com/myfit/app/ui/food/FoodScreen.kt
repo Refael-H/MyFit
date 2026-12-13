@@ -94,6 +94,7 @@ fun FoodScreen(appVm: AppViewModel, onOpenProfile: () -> Unit) {
     val totals by appVm.dayTotals.collectAsStateWithLifecycle()
     val health by appVm.healthData.collectAsStateWithLifecycle()
     val apiKey by appVm.apiKey.collectAsStateWithLifecycle()
+    val aiProvider by appVm.aiProvider.collectAsStateWithLifecycle()
     val today = LocalDate.now().toEpochDay()
 
     ScreenScaffold(
@@ -120,7 +121,7 @@ fun FoodScreen(appVm: AppViewModel, onOpenProfile: () -> Unit) {
             DaySummary(entries, targets, burned, onOpenProfile)
         }
 
-        item { AddFoodCard(vm, hasKey = apiKey.isNotBlank(), onOpenProfile = onOpenProfile) }
+        item { AddFoodCard(vm, hasKey = apiKey.isNotBlank(), aiName = aiProvider.label, onOpenProfile = onOpenProfile) }
 
         if (saved.isNotEmpty()) item { SavedMealsCard(vm) }
 
@@ -218,7 +219,7 @@ private fun MacroBar(label: String, value: Float, target: Float, color: Color) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddFoodCard(vm: FoodViewModel, hasKey: Boolean, onOpenProfile: () -> Unit) {
+private fun AddFoodCard(vm: FoodViewModel, hasKey: Boolean, aiName: String, onOpenProfile: () -> Unit) {
     val context = LocalContext.current
     val meal by vm.meal.collectAsStateWithLifecycle()
     val est by vm.estimate.collectAsStateWithLifecycle()
@@ -268,9 +269,9 @@ private fun AddFoodCard(vm: FoodViewModel, hasKey: Boolean, onOpenProfile: () ->
             ) {
                 Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Estimate meals with Claude", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Estimate meals with AI", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Text(
-                        "Describe a meal or snap a photo and get calories and macros. Needs a Claude API key (about 1–3 cents a meal).",
+                        "Describe a meal or snap a photo and get calories and macros. Needs an API key from Claude, Gemini or ChatGPT (a few cents a meal or less).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                     )
@@ -336,7 +337,7 @@ private fun AddFoodCard(vm: FoodViewModel, hasKey: Boolean, onOpenProfile: () ->
                 ) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text("Claude is estimating…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$aiName is estimating…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 Button(
@@ -346,7 +347,7 @@ private fun AddFoodCard(vm: FoodViewModel, hasKey: Boolean, onOpenProfile: () ->
                 ) {
                     Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Estimate with Claude")
+                    Text("Estimate with $aiName")
                 }
             }
         }

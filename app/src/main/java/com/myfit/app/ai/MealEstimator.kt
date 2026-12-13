@@ -48,11 +48,11 @@ data class MealEstimate(
 class EstimateException(message: String) : Exception(message)
 
 /** Asks Claude to estimate calories and macros from a meal description and/or photo. */
-class MealEstimator(apiKey: String) {
+class MealEstimator(apiKey: String, private val model: String = AiProvider.CLAUDE.defaultModel) : MealAi {
 
     private val client: AnthropicClient = AnthropicOkHttpClient.builder().apiKey(apiKey).build()
 
-    suspend fun estimate(description: String, photoJpeg: ByteArray?): MealEstimate = withContext(Dispatchers.IO) {
+    override suspend fun estimate(description: String, photoJpeg: ByteArray?): MealEstimate = withContext(Dispatchers.IO) {
         val blocks = buildList {
             if (photoJpeg != null) {
                 add(
@@ -68,18 +68,13 @@ class MealEstimator(apiKey: String) {
                     )
                 )
             }
-            val text = when {
-                description.isBlank() -> "Estimate the nutrition of the meal in this photo."
-                photoJpeg != null -> "Estimate the nutrition of this meal. The photo shows it; my description: $description"
-                else -> "Estimate the nutrition of this meal: $description"
-            }
-            add(ContentBlockParam.ofText(TextBlockParam.builder().text(text).build()))
+            add(ContentBlockParam.ofText(TextBlockParam.builder().text(userText(description, photoJpeg != null)).build()))
         }
 
         val params = MessageCreateParams.builder()
-            .model("claude-opus-5-5")
+            .model(model)
             .maxTokens(16000L)
-            .system(SYSTEM_PROMPT)
+            .system(MEAL_SYSTEM_PROMPT)
             .outputConfig(
                 OutputConfig.builder()
                     .effort(OutputConfig.Effort.MEDIUM)
@@ -116,14 +111,33 @@ class MealEstimator(apiKey: String) {
             throw EstimateException("Claude declined to estimate this one. Try describing the meal in words.")
         }
         val json = response.content().mapNotNull { it.text().orElse(null)?.text() }.joinToString("")
-        parse(json)
+        parseMeal(json, "Claude")
     }
 
-    private fun parse(json: String): MealEstimate {
+    private fun schema(): JsonOutputFormat.Schema {
+        val s = mealSchema()
+        return JsonOutputFormat.Schema.builder()
+            .putAdditionalProperty("type", JsonValue.from("object"))
+            .putAdditionalProperty("properties", JsonValue.from(s["properties"]))
+            .putAdditionalProperty("required", JsonValue.from(s["required"]))
+            .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+            .build()
+    }
+}
+
+/** The request text for any provider. */
+internal fun userText(description: String, hasPhoto: Boolean): String = when {
+    description.isBlank() -> "Estimate the nutrition of the meal in this photo."
+    hasPhoto -> "Estimate the nutrition of this meal. The photo shows it; my description: $description"
+    else -> "Estimate the nutrition of this meal: $description"
+}
+
+/** Reads the JSON answer (same shape from every provider). */
+internal fun parseMeal(json: String, name: String): MealEstimate {
         val root = try {
             JSONObject(json)
         } catch (e: Exception) {
-            throw EstimateException("Couldn't read Claude's answer. Please try again.")
+            throw EstimateException("Couldn't read $name's answer. Please try again.")
         }
         val arr = root.optJSONArray("items")
         val items = (0 until (arr?.length() ?: 0)).map { i ->
@@ -137,46 +151,43 @@ class MealEstimator(apiKey: String) {
                 fatG = o.optDouble("fat_g", 0.0).toFloat(),
             )
         }
-        if (items.isEmpty()) throw EstimateException("Claude didn't find any food in that. Try adding more detail.")
+        if (items.isEmpty()) throw EstimateException("$name didn't find any food in that. Try adding more detail.")
         return MealEstimate(root.optString("title", "Meal"), items, root.optString("notes"))
     }
 
-    private fun schema(): JsonOutputFormat.Schema {
-        val str = mapOf("type" to "string")
-        val num = mapOf("type" to "number")
-        val item = mapOf(
-            "type" to "object",
-            "properties" to mapOf(
-                "name" to str,
-                "portion" to mapOf("type" to "string", "description" to "Amount, e.g. '2 large eggs (100 g)'"),
-                "kcal" to mapOf("type" to "integer"),
-                "protein_g" to num,
-                "carbs_g" to num,
-                "fat_g" to num,
-            ),
-            "required" to listOf("name", "portion", "kcal", "protein_g", "carbs_g", "fat_g"),
-            "additionalProperties" to false,
-        )
-        val props = mapOf(
+/** JSON schema of the answer, shared by all providers. */
+internal fun mealSchema(): Map<String, Any> {
+    val str = mapOf("type" to "string")
+    val num = mapOf("type" to "number")
+    val item = mapOf(
+        "type" to "object",
+        "properties" to mapOf(
+            "name" to str,
+            "portion" to mapOf("type" to "string", "description" to "Amount, e.g. '2 large eggs (100 g)'"),
+            "kcal" to mapOf("type" to "integer"),
+            "protein_g" to num,
+            "carbs_g" to num,
+            "fat_g" to num,
+        ),
+        "required" to listOf("name", "portion", "kcal", "protein_g", "carbs_g", "fat_g"),
+        "additionalProperties" to false,
+    )
+    return mapOf(
+        "type" to "object",
+        "properties" to mapOf(
             "title" to mapOf("type" to "string", "description" to "Short name for the whole meal"),
             "items" to mapOf("type" to "array", "items" to item),
             "notes" to mapOf("type" to "string", "description" to "One short sentence on the main uncertainty, or empty"),
-        )
-        return JsonOutputFormat.Schema.builder()
-            .putAdditionalProperty("type", JsonValue.from("object"))
-            .putAdditionalProperty("properties", JsonValue.from(props))
-            .putAdditionalProperty("required", JsonValue.from(listOf("title", "items", "notes")))
-            .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-            .build()
-    }
-
-    private companion object {
-        const val SYSTEM_PROMPT =
-            "You estimate the nutrition of meals for someone's personal food log. " +
-                "List each distinct food or drink as its own item with its portion, calories, protein, carbs and fat. " +
-                "For portions, use what the person says first, then what the photo shows, and otherwise a typical single serving. " +
-                "Count cooking oil, butter, sauces, dressings and drinks when they are mentioned or visible, since they are easy to miss. " +
-                "Give realistic middle-of-the-range estimates rather than optimistic ones. " +
-                "Write food names in the language the person used."
-    }
+        ),
+        "required" to listOf("title", "items", "notes"),
+        "additionalProperties" to false,
+    )
 }
+
+internal const val MEAL_SYSTEM_PROMPT =
+    "You estimate the nutrition of meals for someone's personal food log. " +
+        "List each distinct food or drink as its own item with its portion, calories, protein, carbs and fat. " +
+        "For portions, use what the person says first, then what the photo shows, and otherwise a typical single serving. " +
+        "Count cooking oil, butter, sauces, dressings and drinks when they are mentioned or visible, since they are easy to miss. " +
+        "Give realistic middle-of-the-range estimates rather than optimistic ones. " +
+        "Write food names in the language the person used."

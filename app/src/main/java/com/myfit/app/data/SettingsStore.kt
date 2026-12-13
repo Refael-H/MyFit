@@ -1,6 +1,7 @@
 package com.myfit.app.data
 
 import android.content.Context
+import com.myfit.app.ai.AiProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,13 +10,47 @@ import kotlinx.coroutines.flow.asStateFlow
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    private val _apiKey = MutableStateFlow(prefs.getString(KEY_API, "").orEmpty())
+    private fun keyPref(p: AiProvider) = if (p == AiProvider.CLAUDE) KEY_API else "api_key_${p.name.lowercase()}"
+    private fun modelPref(p: AiProvider) = "ai_model_${p.name.lowercase()}"
+
+    private val _provider = MutableStateFlow(
+        runCatching { AiProvider.valueOf(prefs.getString(KEY_PROVIDER, null) ?: "") }.getOrDefault(AiProvider.CLAUDE)
+    )
+
+    /** Which AI estimates meals. */
+    val provider: StateFlow<AiProvider> = _provider.asStateFlow()
+
+    private val _keys = MutableStateFlow(AiProvider.entries.associateWith { prefs.getString(keyPref(it), "").orEmpty() })
+
+    /** One API key per provider, so switching back and forth keeps them. */
+    val keys: StateFlow<Map<AiProvider, String>> = _keys.asStateFlow()
+
+    private val _models = MutableStateFlow(AiProvider.entries.associateWith { prefs.getString(modelPref(it), "").orEmpty() })
+
+    /** Chosen model per provider; blank means the provider's default. */
+    val models: StateFlow<Map<AiProvider, String>> = _models.asStateFlow()
+
+    private val _apiKey = MutableStateFlow(_keys.value[_provider.value].orEmpty())
+
+    /** The key of the active provider. */
     val apiKey: StateFlow<String> = _apiKey.asStateFlow()
 
-    fun setApiKey(value: String) {
+    fun setProvider(p: AiProvider) {
+        prefs.edit().putString(KEY_PROVIDER, p.name).apply()
+        _provider.value = p
+        _apiKey.value = _keys.value[p].orEmpty()
+    }
+
+    fun setKey(p: AiProvider, value: String) {
         val trimmed = value.trim()
-        prefs.edit().putString(KEY_API, trimmed).apply()
-        _apiKey.value = trimmed
+        prefs.edit().putString(keyPref(p), trimmed).apply()
+        _keys.value = _keys.value + (p to trimmed)
+        if (p == _provider.value) _apiKey.value = trimmed
+    }
+
+    fun setModel(p: AiProvider, model: String) {
+        prefs.edit().putString(modelPref(p), model.trim()).apply()
+        _models.value = _models.value + (p to model.trim())
     }
 
     private val _stepSource = MutableStateFlow(prefs.getString(KEY_STEPS, null))
@@ -30,6 +65,7 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val KEY_API = "claude_api_key"
+        const val KEY_PROVIDER = "ai_provider"
         const val KEY_STEPS = "step_source"
     }
 }

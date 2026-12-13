@@ -53,6 +53,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.myfit.app.ai.AiProvider
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import com.myfit.app.data.BodyEntry
 import com.myfit.app.data.Profile
 import com.myfit.app.data.ageYears
@@ -118,7 +123,7 @@ fun ProfileScreen(vm: AppViewModel, onOpenBody: () -> Unit) {
         }
 
         item { TargetsCard(vm) }
-        item { ApiKeyCard(vm) }
+        item { AiCard(vm) }
         item { HealthConnectCard(vm, compact = true) }
         item {
             Text(
@@ -370,26 +375,42 @@ private fun TargetTile(label: String, value: String, accent: Color, modifier: Mo
     }
 }
 
+/** Pick which AI estimates meals. Each provider keeps its own key, so switching is one tap. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ApiKeyCard(vm: AppViewModel) {
-    val saved by vm.apiKey.collectAsStateWithLifecycle()
-    var key by rememberSaveable { mutableStateOf("") }
+private fun AiCard(vm: AppViewModel) {
+    val active by vm.aiProvider.collectAsStateWithLifecycle()
+    val keys by vm.aiKeys.collectAsStateWithLifecycle()
+    val models by vm.aiModels.collectAsStateWithLifecycle()
+    var key by rememberSaveable(active) { mutableStateOf("") }
     var show by rememberSaveable { mutableStateOf(false) }
-    SectionCard("Claude API key", action = {
-        if (saved.isNotBlank()) {
-            Pill("Saved ·…${saved.takeLast(4)}", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+    var pickModel by remember { mutableStateOf(false) }
+    val saved = keys[active].orEmpty()
+
+    SectionCard("AI for food estimates") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AiProvider.entries.forEach { p ->
+                FilterChip(
+                    selected = p == active,
+                    onClick = { if (p != active) vm.setAiProvider(p) },
+                    label = { Text(p.label + if (keys[p].orEmpty().isNotBlank()) " ✓" else "") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                )
+            }
         }
-    }) {
         Text(
-            if (saved.isNotBlank()) "Used for food estimates. Paste a new key below to replace it."
-            else "Used for food estimates. Create a key at console.anthropic.com → API Keys, then paste it here. It's stored only on this phone. Each meal estimate costs about 1–3 cents.",
+            if (saved.isNotBlank()) "Meals are estimated with ${active.label} (${active.company}). Key saved, ending …${saved.takeLast(4)}."
+            else "Get a ${active.label} key at ${active.keyUrl}, then paste it here. It's stored only on this phone.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = key,
             onValueChange = { key = it },
-            label = { Text(if (saved.isBlank()) "Paste API key" else "Replace key") },
+            label = { Text(if (saved.isBlank()) "Paste ${active.label} key (${active.keyHint})" else "Replace ${active.label} key") },
             singleLine = true,
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -397,9 +418,56 @@ private fun ApiKeyCard(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { vm.setApiKey(key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
+            Button(onClick = { vm.setAiKey(active, key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
             TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") }
-            if (saved.isNotBlank()) TextButton(onClick = { vm.setApiKey("") }) { Text("Remove") }
+            if (saved.isNotBlank()) TextButton(onClick = { vm.setAiKey(active, "") }) { Text("Remove") }
+        }
+        if (saved.isNotBlank()) {
+            val model = models[active].orEmpty()
+            ChoiceRow("Model", model.ifBlank { "${active.defaultModel} (default)" }, last = true) { pickModel = true }
         }
     }
+
+    if (pickModel) ModelDialog(vm, active, models[active].orEmpty()) { pickModel = false }
+}
+
+/** Lists the models the key can use, straight from the provider, so new models appear without an app update. */
+@Composable
+private fun ModelDialog(vm: AppViewModel, p: AiProvider, current: String, onDismiss: () -> Unit) {
+    var list by remember { mutableStateOf<List<String>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(p) {
+        try {
+            list = vm.listModels(p)
+        } catch (e: Exception) {
+            error = "Couldn't load the model list. Check the key and your connection."
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        title = { Text("${p.label} model") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                val options = listOf("") + list.orEmpty().filter { it != p.defaultModel }
+                options.forEach { m ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { vm.setAiModel(p, m); onDismiss() }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = m == current, onClick = null)
+                        Text(if (m.isBlank()) "${p.defaultModel} (recommended)" else m, Modifier.padding(start = 8.dp))
+                    }
+                }
+                when {
+                    error != null -> Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    list == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text("  Loading models…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+    )
 }

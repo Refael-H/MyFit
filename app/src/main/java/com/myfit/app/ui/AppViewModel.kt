@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.myfit.app.MyFitApp
+import com.myfit.app.ai.AiProvider
+import com.myfit.app.ai.MealAis
 import com.myfit.app.data.BodyEntry
 import com.myfit.app.data.DayTotal
 import com.myfit.app.domain.Nutrition
@@ -80,10 +82,26 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
 
     val apiKey: StateFlow<String> = app.settings.apiKey
 
-    fun setApiKey(key: String) {
-        app.settings.setApiKey(key)
-        toast(if (key.isBlank()) "API key removed" else "API key saved")
+    val aiProvider: StateFlow<AiProvider> = app.settings.provider
+    val aiKeys: StateFlow<Map<AiProvider, String>> = app.settings.keys
+    val aiModels: StateFlow<Map<AiProvider, String>> = app.settings.models
+
+    fun setAiProvider(p: AiProvider) {
+        app.settings.setProvider(p)
+        toast("Meals are now estimated with ${p.label}")
     }
+
+    fun setAiKey(p: AiProvider, key: String) {
+        app.settings.setKey(p, key)
+        toast(if (key.isBlank()) "${p.label} key removed" else "${p.label} key saved")
+    }
+
+    fun setAiModel(p: AiProvider, model: String) {
+        app.settings.setModel(p, model)
+    }
+
+    /** Models the saved key for [p] can use (asks the provider, so new models show up by themselves). */
+    suspend fun listModels(p: AiProvider): List<String> = MealAis.listModels(p, app.settings.keys.value[p].orEmpty())
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
