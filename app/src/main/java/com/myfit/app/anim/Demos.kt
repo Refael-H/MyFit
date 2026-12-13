@@ -36,6 +36,64 @@ object Demos {
 
     private fun build(): Map<String, Demo> = mapOf(
 
+        "chest_press" to run {
+            fun pose(x: Float) = Pose(
+                0f, 0.3f, Anchor.HIP, torso = 98f, neck = 95f,
+                armL = Arm(tx = x, ty = 0.6f, tOut = 0.09f, pole = v(-0.3f, -1f, 1f)),
+                legL = Leg(0f, 272f),
+            )
+            Demo(pose(0.07f), pose(0.28f), yaw = 34f) { b ->
+                box(-0.14f, 0.195f, -0.15f, 0.14f, 0.222f, 0.15f)
+                box(-0.16f, 0.3f, -0.14f, -0.11f, 0.8f, 0.14f)
+                cap(v(0f, 0.195f), v(0f, 0f), 0.022f, Role.FRAME)
+                box(-0.32f, 0f, -0.06f, -0.24f, 0.98f, 0.06f, Role.FRAME, bias = -0.3f)
+                for (i in 0..1) {
+                    val h = b.hand[i]
+                    cap(h + v(0f, -0.05f), h + v(0f, 0.05f), 0.016f, Role.FRAME)
+                    cap(h + v(0f, -0.05f), v(-0.05f, 0.45f, h.z * 1.5f), 0.012f, Role.FRAME)
+                    cap(v(-0.05f, 0.45f, h.z * 1.5f), v(-0.3f, 0.45f, h.z * 1.5f), 0.012f, Role.FRAME)
+                }
+            }
+        },
+
+        "hammer_curl" to Demo(
+            Pose(0f, 0f, torso = 89f, armL = Arm(272f, -88f, 5f, 5f)),
+            Pose(0f, 0f, torso = 89f, armL = Arm(278f, 78f, 5f, 3f)),
+            yaw = 32f,
+        ) { b ->
+            for (i in 0..1) {
+                val f = (b.hand[i] - b.elbow[i]).norm()
+                dumbbell(b.hand[i], v(-f.y, f.x, 0f))
+            }
+        },
+
+        "db_overhead_ext" to Demo(
+            Pose(0f, 0f, torso = 90f, armL = Arm(96f, 252f, 12f, -16f)),
+            Pose(0f, 0f, torso = 90f, armL = Arm(94f, 92f, 12f, -14f)),
+            yaw = 36f,
+        ) { b ->
+            val axis = (b.hands - mid(b.elbow[0], b.elbow[1])).norm()
+            dumbbell(b.hands + axis * 0.03f, axis)
+        },
+
+        "cable_lateral_raise" to Demo(
+            Pose(0f, 0f, torso = 88f, armL = Arm(250f, 320f, 28f, -30f), armR = Arm(270f, 270f, 8f, 8f)),
+            Pose(0f, 0f, torso = 88f, armL = Arm(250f, 320f, 28f, -30f), armR = Arm(270f, 272f, 80f, 74f)),
+            yaw = 78f, pitch = 10f,
+        ) { b ->
+            box(-0.05f, 0f, -0.5f, 0.05f, 1.0f, -0.4f, Role.FRAME, bias = -0.3f)
+            val pulley = v(0f, 0.08f, -0.38f)
+            pulley(pulley)
+            cap(b.hand[1] + v(0f, -0.02f), b.hand[1] + v(0f, 0.02f), 0.014f)
+            wire(b.hand[1], pulley)
+        },
+
+        "rear_delt_fly" to Demo(
+            Pose(0f, 0f, torso = 20f, neck = 0f, legL = Leg(288f, 266f), armL = Arm(270f, 270f, 6f, 4f)),
+            Pose(0f, 0f, torso = 20f, neck = 0f, legL = Leg(288f, 266f), armL = Arm(270f, 272f, 80f, 72f)),
+            yaw = 55f, pitch = 14f,
+        ) { b -> for (i in 0..1) dumbbell(b.hand[i], v(1f, 0f, 0f)) },
+
         "squat" to run {
             val grip = Arm(tx = -0.07f, ty = 0.0f, tOut = 0.12f, pole = v(-0.2f, -1f, 0.6f), rel = true)
             Demo(

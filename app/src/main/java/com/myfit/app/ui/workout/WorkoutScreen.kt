@@ -71,6 +71,11 @@ import com.myfit.app.ui.components.weightText
 import com.myfit.app.ui.fmtKg
 import com.myfit.app.ui.fmtRest
 import com.myfit.app.ui.parseNum
+import com.myfit.app.domain.Exercises
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedButton
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -183,6 +188,7 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
     val pe = block.plan
     val done = block.sets.size >= pe.sets
     var showInfo by remember { mutableStateOf(false) }
+    var showSwap by remember { mutableStateOf(false) }
     var extraSet by remember { mutableStateOf(false) }
 
     val last = block.sets.lastOrNull()
@@ -210,6 +216,15 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
                 }
             }
             Text(block.rec.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val from = block.swappedFrom
+            if (from != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Instead of ${from.name} today", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                    if (block.sets.isEmpty()) TextButton(onClick = { vm.undoSwap(block) }) { Text("Undo") }
+                }
+            } else if (block.sets.isEmpty()) {
+                OutlinedButton(onClick = { showSwap = true }, modifier = Modifier.fillMaxWidth()) { Text("Machine taken? Swap exercise") }
+            }
 
             block.sets.forEachIndexed { i, set ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -252,4 +267,53 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
     }
 
     if (showInfo) ExerciseDetailDialog(ex, pe, block.rec) { showInfo = false }
+    if (showSwap) SwapDialog(block, onDismiss = { showSwap = false }) { id, always ->
+        vm.swap(block, id, always)
+        showSwap = false
+    }
+}
+
+/** Alternatives for when the machine is taken, each with its demo. */
+@Composable
+private fun SwapDialog(block: ExerciseBlock, onDismiss: () -> Unit, onPick: (String, Boolean) -> Unit) {
+    val alternatives = remember(block.exercise.id) { Exercises.alternatives(block.exercise.id) }
+    var always by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("Swap ${block.exercise.name}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (alternatives.isEmpty()) {
+                    Text("There's no good swap for this one. Try it later in the workout, or skip it today.")
+                }
+                alternatives.forEach { alt ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable { onPick(alt.id, always) }
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExerciseAnimation(alt, Modifier.size(64.dp).clip(MaterialTheme.shapes.small), animate = false)
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text(alt.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                alt.equipment.name.lowercase().replaceFirstChar { it.uppercase() } + " · " + alt.muscles.joinToString { it.label },
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (alternatives.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().clickable { always = !always },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = always, onCheckedChange = { always = it })
+                    Text("Also change my plan from now on")
+                }
+            }
+        },
+    )
 }

@@ -100,6 +100,9 @@ class FitRepository(private val dao: FitDao) {
 
     suspend fun planFor(dayOfWeek: Int): List<PlanExercise> = dao.planExercisesFor(dayOfWeek)
 
+    /** Permanently replaces one exercise in the plan (same sets, reps and rest). */
+    suspend fun swapPlanExercise(planExerciseId: Long, exerciseId: String) = dao.swapPlanExercise(planExerciseId, exerciseId)
+
     /** Re-opens today's unfinished workout for that day, or starts a new one. */
     suspend fun startOrResume(dayOfWeek: Int): Long {
         val today = LocalDate.now().toEpochDay()

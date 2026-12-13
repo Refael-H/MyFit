@@ -166,10 +166,77 @@ object Exercises {
             listOf("Elbows under shoulders", "Squeeze glutes, ribs down", "Straight line from head to heels", "Log the seconds you held it"),
             timed = true,
         ),
+        // Extra exercises, mainly as swaps when a machine is taken.
+        Exercise(
+            "chest_press", "Machine chest press", Muscle.CHEST, listOf(Muscle.TRICEPS, Muscle.SHOULDERS),
+            Equipment.MACHINE, MovePattern.BENCH, true, 5f, 0.5f,
+            listOf("Handles at mid-chest height", "Shoulder blades back against the pad", "Press until arms are almost straight", "Come back slowly"),
+        ),
+        Exercise(
+            "hammer_curl", "Hammer curl", Muscle.BICEPS, emptyList(),
+            Equipment.DUMBBELL, MovePattern.CURL, false, 1f, 0.11f,
+            listOf("Palms face each other the whole time", "Elbows stay by your sides", "Lower slowly"),
+        ),
+        Exercise(
+            "db_overhead_ext", "Overhead triceps extension", Muscle.TRICEPS, emptyList(),
+            Equipment.DUMBBELL, MovePattern.PUSHDOWN, false, 1f, 0.12f,
+            listOf("Hold one dumbbell with both hands overhead", "Lower it behind your head, elbows pointing up", "Straighten your arms without flaring the elbows"),
+        ),
+        Exercise(
+            "cable_lateral_raise", "Cable lateral raise", Muscle.SHOULDERS, emptyList(),
+            Equipment.CABLE, MovePattern.RAISE, false, 1.25f, 0.04f,
+            listOf("Pulley low, on the opposite side", "Raise your arm out to shoulder height", "Slight bend in the elbow, lower slowly"),
+        ),
+        Exercise(
+            "rear_delt_fly", "Rear delt fly", Muscle.SHOULDERS, listOf(Muscle.BACK),
+            Equipment.DUMBBELL, MovePattern.RAISE, false, 1f, 0.04f,
+            listOf("Hinge forward, flat back", "Raise the dumbbells out to the sides", "Squeeze your shoulder blades, lower slowly"),
+        ),
     )
 
     private val byId = all.associateBy { it.id }
 
     fun find(id: String): Exercise? = byId[id]
     fun get(id: String): Exercise = byId[id] ?: error("Unknown exercise: $id")
+
+    /** Good swaps for each exercise (same muscles, other equipment), best first. */
+    private val swaps: Map<String, List<String>> = mapOf(
+        "squat" to listOf("goblet_squat", "leg_press", "lunge"),
+        "goblet_squat" to listOf("squat", "leg_press", "lunge"),
+        "leg_press" to listOf("squat", "goblet_squat", "lunge"),
+        "rdl" to listOf("deadlift", "leg_curl"),
+        "deadlift" to listOf("rdl", "leg_press"),
+        "lunge" to listOf("goblet_squat", "leg_press", "squat"),
+        "leg_curl" to listOf("rdl"),
+        "leg_extension" to listOf("goblet_squat", "lunge", "leg_press"),
+        "calf_raise" to emptyList(),
+        "bench" to listOf("db_bench", "chest_press", "pushup", "incline_db"),
+        "db_bench" to listOf("bench", "chest_press", "pushup"),
+        "incline_db" to listOf("db_bench", "bench", "chest_press"),
+        "chest_press" to listOf("db_bench", "bench", "pushup"),
+        "pushup" to listOf("db_bench", "chest_press"),
+        "ohp" to listOf("db_shoulder_press"),
+        "db_shoulder_press" to listOf("ohp"),
+        "lateral_raise" to listOf("cable_lateral_raise"),
+        "cable_lateral_raise" to listOf("lateral_raise"),
+        "row" to listOf("db_row", "cable_row"),
+        "db_row" to listOf("row", "cable_row"),
+        "cable_row" to listOf("db_row", "row", "lat_pulldown"),
+        "lat_pulldown" to listOf("pullup", "cable_row", "db_row"),
+        "pullup" to listOf("lat_pulldown"),
+        "face_pull" to listOf("rear_delt_fly"),
+        "rear_delt_fly" to listOf("face_pull"),
+        "curl" to listOf("hammer_curl"),
+        "hammer_curl" to listOf("curl"),
+        "pushdown" to listOf("db_overhead_ext"),
+        "db_overhead_ext" to listOf("pushdown"),
+    )
+
+    /** Alternatives for [id]: the curated swaps, then anything else for the same main muscle. */
+    fun alternatives(id: String): List<Exercise> {
+        val ex = find(id) ?: return emptyList()
+        val curated = swaps[id].orEmpty().mapNotNull { find(it) }
+        val sameMuscle = all.filter { it.id != id && it.primary == ex.primary && it !in curated && it.timed == ex.timed }
+        return curated + sameMuscle
+    }
 }

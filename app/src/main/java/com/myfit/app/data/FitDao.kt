@@ -61,6 +61,9 @@ abstract class FitDao {
     @Query("SELECT * FROM plan_day WHERE dayOfWeek = :day")
     abstract suspend fun planDay(day: Int): PlanDay?
 
+    @Query("UPDATE plan_exercise SET exerciseId = :exerciseId WHERE id = :id")
+    abstract suspend fun swapPlanExercise(id: Long, exerciseId: String)
+
     @Query("DELETE FROM plan_day")
     abstract suspend fun clearPlanDays()
 

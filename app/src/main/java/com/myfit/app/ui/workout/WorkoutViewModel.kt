@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.myfit.app.MyFitApp
 import com.myfit.app.data.PlanExercise
+import com.myfit.app.data.Profile
 import com.myfit.app.data.SetLog
 import com.myfit.app.domain.Exercise
 import com.myfit.app.domain.Exercises
@@ -20,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,6 +32,8 @@ data class ExerciseBlock(
     val exercise: Exercise,
     val rec: Recommendation,
     val sets: List<SetLog>,
+    /** Set when this exercise replaces the planned one (machine taken). */
+    val swappedFrom: Exercise? = null,
 )
 
 data class WorkoutUi(
@@ -49,34 +53,71 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
 
     private var restBetweenExercises = 120
     private var restJob: Job? = null
+    private var planned: List<PlanExercise> = emptyList()
+    private var profile: Profile = Profile()
+    private var bodyWeight: Float? = null
+    private val recCache = mutableMapOf<Pair<Long, String>, Recommendation>()
+
+    /** Today's swaps: plan-exercise id → exercise done instead. */
+    private val swaps = MutableStateFlow<Map<Long, String>>(emptyMap())
 
     init {
         viewModelScope.launch {
             val id = repo.startOrResume(dayOfWeek)
             val session = repo.session(id) ?: return@launch
-            val planned = repo.planFor(dayOfWeek)
-            val profile = repo.profile.first()
+            planned = repo.planFor(dayOfWeek)
+            profile = repo.profile.first()
             restBetweenExercises = PlanGenerator.restBetweenExercises(profile.goal)
-            val bodyWeight = repo.latestWeight()
-            val recs = planned.associate { pe ->
-                pe.id to Progression.recommend(
-                    Exercises.get(pe.exerciseId), pe, repo.history(pe.exerciseId, id), bodyWeight, profile,
-                )
-            }
-            repo.setsFor(id).collect { sets ->
-                _state.update { st ->
-                    st.copy(
-                        loading = false,
-                        sessionId = id,
-                        title = session.title,
-                        blocks = planned.mapNotNull { pe ->
-                            val ex = Exercises.find(pe.exerciseId) ?: return@mapNotNull null
-                            ExerciseBlock(pe, ex, recs.getValue(pe.id), sets.filter { it.exerciseId == pe.exerciseId })
-                        },
+            bodyWeight = repo.latestWeight()
+            swaps.value = inferSwaps(repo.setsForOnce(id).map { it.exerciseId }.toSet())
+            combine(repo.setsFor(id), swaps) { sets, sw -> sets to sw }.collect { (sets, sw) ->
+                val blocks = planned.mapNotNull { pe ->
+                    val exId = sw[pe.id] ?: pe.exerciseId
+                    val ex = Exercises.find(exId) ?: return@mapNotNull null
+                    val p = pe.copy(exerciseId = exId)
+                    ExerciseBlock(
+                        p, ex, rec(p, ex, id), sets.filter { it.exerciseId == exId },
+                        swappedFrom = Exercises.find(pe.exerciseId).takeIf { exId != pe.exerciseId },
                     )
                 }
+                _state.update { st -> st.copy(loading = false, sessionId = id, title = session.title, blocks = blocks) }
             }
         }
+    }
+
+    private suspend fun rec(pe: PlanExercise, ex: Exercise, sessionId: Long): Recommendation =
+        recCache.getOrPut(pe.id to ex.id) {
+            Progression.recommend(ex, pe, repo.history(ex.id, sessionId), bodyWeight, profile)
+        }
+
+    /** When a workout is resumed, sets logged for a swap tell us which swap was made. */
+    private fun inferSwaps(logged: Set<String>): Map<Long, String> {
+        val out = mutableMapOf<Long, String>()
+        for (exId in logged - planned.map { it.exerciseId }.toSet()) {
+            planned.firstOrNull { pe ->
+                pe.id !in out && pe.exerciseId !in logged && Exercises.alternatives(pe.exerciseId).any { it.id == exId }
+            }?.let { out[it.id] = exId }
+        }
+        return out
+    }
+
+    /** Do [exerciseId] instead of the planned exercise today, and in the plan from now on if [always]. */
+    fun swap(block: ExerciseBlock, exerciseId: String, always: Boolean) {
+        val planId = block.plan.id
+        val original = planned.firstOrNull { it.id == planId } ?: return
+        viewModelScope.launch {
+            if (always) {
+                repo.swapPlanExercise(planId, exerciseId)
+                planned = planned.map { if (it.id == planId) it.copy(exerciseId = exerciseId) else it }
+                swaps.update { it + (planId to exerciseId) }
+            } else {
+                swaps.update { if (exerciseId == original.exerciseId) it - planId else it + (planId to exerciseId) }
+            }
+        }
+    }
+
+    fun undoSwap(block: ExerciseBlock) {
+        swaps.update { it - block.plan.id }
     }
 
     fun logSet(block: ExerciseBlock, weightKg: Float, reps: Int) {
