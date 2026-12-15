@@ -2,6 +2,7 @@ package com.myfit.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -157,12 +158,12 @@ val OverlineStyle: TextStyle
 @Composable
 fun MyFitTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
+    val colors = if (dark) DarkColors else LightColors
     CompositionLocalProvider(LocalFitColors provides if (dark) DarkFit else LightFit) {
-        MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
-            typography = AppType,
-            shapes = AppShapes,
-            content = content,
-        )
+        MaterialTheme(colorScheme = colors, typography = AppType, shapes = AppShapes) {
+            // Screens sit on a transparent Scaffold over the living background, so nothing sets a text colour
+            // and Compose falls back to black. Give every plain Text the theme's readable colour instead.
+            CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
+        }
     }
 }

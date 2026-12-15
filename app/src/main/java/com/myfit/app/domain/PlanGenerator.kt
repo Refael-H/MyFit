@@ -60,19 +60,20 @@ object PlanGenerator {
         if (ex.timed) {
             return if (experience == Experience.BEGINNER) Scheme(3, 20, 40, 60) else Scheme(3, 30, 60, 60)
         }
-        val s = when (goal) {
+        val s = when (goal.training) {
             Goal.STRENGTH -> if (ex.compound) Scheme(5, 3, 6, 180) else Scheme(3, 8, 12, 90)
             Goal.MUSCLE -> if (ex.compound) Scheme(4, 6, 10, 120) else Scheme(3, 10, 15, 75)
             Goal.FAT_LOSS -> if (ex.compound) Scheme(3, 8, 12, 75) else Scheme(3, 12, 15, 45)
             Goal.GENERAL -> if (ex.compound) Scheme(3, 8, 12, 90) else Scheme(3, 10, 15, 60)
+            Goal.MUSCLE_FAT_LOSS -> error("mapped to MUSCLE by Goal.training")
         }
         return if (experience == Experience.BEGINNER && s.sets > 3) s.copy(sets = s.sets - 1) else s
     }
 
     /** Rest after finishing all sets of one exercise, before starting the next. */
-    fun restBetweenExercises(goal: Goal): Int = when (goal) {
+    fun restBetweenExercises(goal: Goal): Int = when (goal.training) {
         Goal.STRENGTH -> 180
-        Goal.MUSCLE -> 120
+        Goal.MUSCLE, Goal.MUSCLE_FAT_LOSS -> 120
         Goal.FAT_LOSS -> 60
         Goal.GENERAL -> 90
     }

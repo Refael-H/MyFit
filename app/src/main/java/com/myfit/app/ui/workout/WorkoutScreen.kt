@@ -105,6 +105,7 @@ fun WorkoutScreen(dayOfWeek: Int, onDone: (String) -> Unit, onBack: () -> Unit) 
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = { Text(s.title.ifBlank { "Workout" }) },

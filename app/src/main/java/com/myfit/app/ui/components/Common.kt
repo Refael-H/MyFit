@@ -87,7 +87,7 @@ fun ScreenScaffold(
     bottomPadding: Dp = 24.dp,
     content: LazyListScope.() -> Unit,
 ) {
-    Scaffold(containerColor = Color.Transparent) { padding ->
+    Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
         LazyColumn(
             Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = bottomPadding),

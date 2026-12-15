@@ -35,8 +35,8 @@ class FitRepository(private val dao: FitDao) {
     suspend fun saveProfile(profile: Profile) {
         val old = dao.profileOnce()
         dao.upsertProfile(profile.copy(id = 1))
-        // Only goal and experience shape the plan, so a name or height change keeps any exercise swaps.
-        if (old == null || old.goal != profile.goal || old.experience != profile.experience) regeneratePlan()
+        // Only the training side of the goal and experience shape the plan, so a name or height change keeps any exercise swaps.
+        if (old == null || old.goal.training != profile.goal.training || old.experience != profile.experience) regeneratePlan()
     }
 
     suspend fun latestWeight(): Float? = dao.latestWeight()

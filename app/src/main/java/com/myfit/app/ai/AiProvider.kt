@@ -92,6 +92,31 @@ internal object Http {
     }
 }
 
+/** True for failures that usually pass on their own: the service is overloaded, or the connection dropped. */
+internal fun isTransient(e: Exception): Boolean = when (e) {
+    is Http.HttpError -> e.code in 500..599
+    is java.io.IOException -> true
+    else -> false
+}
+
+/**
+ * Runs [block] up to [attempts] times, waiting a little longer each time, while it fails with a transient error.
+ * Meal estimates change nothing on the server, so repeating one is safe.
+ */
+internal suspend fun <T> withRetry(attempts: Int = 3, block: () -> T): T {
+    var delayMs = 1_500L
+    repeat(attempts - 1) {
+        try {
+            return block()
+        } catch (e: Exception) {
+            if (!isTransient(e)) throw e
+            kotlinx.coroutines.delay(delayMs)
+            delayMs *= 3
+        }
+    }
+    return block()
+}
+
 /** Turns an HTTP failure into a message a person can act on. */
 internal fun friendlyError(name: String, e: Exception): EstimateException = when (e) {
     is Http.HttpError -> when (e.code) {
@@ -100,10 +125,13 @@ internal fun friendlyError(name: String, e: Exception): EstimateException = when
         404 -> EstimateException("$name doesn't know that model. Pick another one on the Profile tab.")
         429 -> EstimateException("Too many requests to $name, or the key has no credit left. Wait a minute or check your account.")
         529 -> EstimateException("$name is busy right now. Try again in a moment.")
-        in 500..599 -> EstimateException("$name had a server problem. Try again in a moment.")
+        503 -> EstimateException("$name is overloaded right now (tried 3 times). Try again in a minute, or pick another model on the Profile tab.")
+        in 500..599 -> EstimateException("$name had a server problem (tried 3 times). Try again in a minute. ${detail(e.body)}".trim())
         else -> EstimateException("$name returned an error (${e.code}). ${detail(e.body)}")
     }
-    is java.io.IOException -> EstimateException("No connection to $name. Check your internet and try again.")
+    is java.net.SocketTimeoutException -> EstimateException("$name took too long to answer (tried 3 times). Try again in a minute.")
+    is java.net.UnknownHostException -> EstimateException("No internet connection. Check Wi-Fi or mobile data and try again.")
+    is java.io.IOException -> EstimateException("The connection to $name dropped (tried 3 times). Try again in a minute.")
     else -> EstimateException("$name: ${e.message}")
 }
 
@@ -126,20 +154,35 @@ class GeminiEstimator(private val key: String, private val model: String) : Meal
                 "generationConfig",
                 JSONObject().put("responseMimeType", "application/json").put("responseJsonSchema", JSONObject(mealSchema())),
             )
+        fun call(m: String) = Http.post(
+            "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent",
+            mapOf("x-goog-api-key" to key), body,
+        )
+        var usedFallback = false
         val res = try {
-            Http.post(
-                "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-                mapOf("x-goog-api-key" to key), body,
-            )
+            withRetry { call(model) }
         } catch (e: Exception) {
-            throw friendlyError("Gemini", e)
+            // Google's newest Flash model is often overloaded (HTTP 503). The Lite model usually has room.
+            if (e is Http.HttpError && e.code == 503 && model != GEMINI_FALLBACK_MODEL) {
+                usedFallback = true
+                try {
+                    withRetry(attempts = 2) { call(GEMINI_FALLBACK_MODEL) }
+                } catch (e2: Exception) {
+                    throw friendlyError("Gemini", e2)
+                }
+            } else {
+                throw friendlyError("Gemini", e)
+            }
         }
         val cand = res.optJSONArray("candidates").objects().firstOrNull()
             ?: throw EstimateException("Gemini declined to estimate this one. Try describing the meal in words.")
         val text = cand.optJSONObject("content")?.optJSONArray("parts").objects().joinToString("") { it.optString("text") }
-        parseMeal(text, "Gemini")
+        val meal = parseMeal(text, "Gemini")
+        if (usedFallback) meal.copy(notes = listOf(meal.notes, "$model was busy, so the lighter $GEMINI_FALLBACK_MODEL estimated this.").filter { it.isNotBlank() }.joinToString(" ")) else meal
     }
 }
+
+private const val GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest"
 
 /** OpenAI (Chat Completions with a strict JSON schema). */
 class OpenAiEstimator(private val key: String, private val model: String) : MealAi {
@@ -164,7 +207,7 @@ class OpenAiEstimator(private val key: String, private val model: String) : Meal
                 ),
             )
         val res = try {
-            Http.post("https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer $key"), body)
+            withRetry { Http.post("https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer $key"), body) }
         } catch (e: Exception) {
             throw friendlyError("ChatGPT", e)
         }

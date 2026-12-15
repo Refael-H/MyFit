@@ -23,15 +23,15 @@ object Nutrition {
         val w = weightKg ?: return null
         val bmr = 10f * w + 6.25f * profile.heightCm - 5f * profile.ageYears() + if (profile.sex == Sex.MALE) 5f else -161f
         val maintenance = bmr * profile.activity.factor
-        val goalFactor = when (profile.goal) {
-            Goal.FAT_LOSS -> 0.80f
+        val goalFactor = when (profile.goal.diet) {
+            Goal.FAT_LOSS, Goal.MUSCLE_FAT_LOSS -> 0.80f
             Goal.MUSCLE -> 1.10f
             Goal.STRENGTH -> 1.05f
             Goal.GENERAL -> 1.00f
         }
         val kcal = ((maintenance * goalFactor) / 10f).roundToInt() * 10
-        val proteinPerKg = when (profile.goal) {
-            Goal.FAT_LOSS -> 2.2f
+        val proteinPerKg = when (profile.goal.diet) {
+            Goal.FAT_LOSS, Goal.MUSCLE_FAT_LOSS -> 2.2f
             Goal.MUSCLE -> 2.0f
             Goal.STRENGTH -> 1.8f
             Goal.GENERAL -> 1.6f
@@ -47,5 +47,6 @@ object Nutrition {
         Goal.MUSCLE -> "10% above maintenance to fuel muscle growth"
         Goal.STRENGTH -> "Slightly above maintenance"
         Goal.GENERAL -> "Maintenance"
+        Goal.MUSCLE_FAT_LOSS -> "20% below maintenance with high protein, while you train for muscle"
     }
 }

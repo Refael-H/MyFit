@@ -4,7 +4,16 @@ enum class Goal(val label: String) {
     STRENGTH("Get stronger"),
     MUSCLE("Build muscle"),
     FAT_LOSS("Lose fat"),
+    /** Both at once: trains like [MUSCLE], eats like [FAT_LOSS]. */
+    MUSCLE_FAT_LOSS("Build muscle + lose fat"),
     GENERAL("General fitness"),
+    ;
+
+    /** The goal whose sets, reps and rest the plan uses. */
+    val training: Goal get() = if (this == MUSCLE_FAT_LOSS) MUSCLE else this
+
+    /** The goal whose calories and protein the food targets use. */
+    val diet: Goal get() = if (this == MUSCLE_FAT_LOSS) FAT_LOSS else this
 }
 
 enum class Experience(val label: String, val loadFactor: Float) {

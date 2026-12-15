@@ -95,7 +95,9 @@ fun FoodScreen(appVm: AppViewModel, onOpenProfile: () -> Unit) {
     val health by appVm.healthData.collectAsStateWithLifecycle()
     val apiKey by appVm.apiKey.collectAsStateWithLifecycle()
     val aiProvider by appVm.aiProvider.collectAsStateWithLifecycle()
+    val profile by appVm.profile.collectAsStateWithLifecycle()
     val today = LocalDate.now().toEpochDay()
+    val context = LocalContext.current
 
     ScreenScaffold(
         title = "Food",
@@ -118,7 +120,14 @@ fun FoodScreen(appVm: AppViewModel, onOpenProfile: () -> Unit) {
     ) {
         item {
             val burned = if (day == today) health?.activeKcalToday?.roundToInt() else null
-            DaySummary(entries, targets, burned, onOpenProfile)
+            val dayLabel = when (day) {
+                today -> "today"
+                today - 1 -> "yesterday"
+                else -> "on ${fmtDate(day)}"
+            }
+            DaySummary(entries, targets, burned, onOpenProfile) {
+                copyForAi(context, foodSummaryForAi(dayLabel, entries, targets, profile?.goal?.label, burned))
+            }
         }
 
         item { AddFoodCard(vm, hasKey = apiKey.isNotBlank(), aiName = aiProvider.label, onOpenProfile = onOpenProfile) }
@@ -135,7 +144,9 @@ fun FoodScreen(appVm: AppViewModel, onOpenProfile: () -> Unit) {
 }
 
 @Composable
-private fun DaySummary(entries: List<FoodEntry>, targets: NutritionTargets?, burnedKcal: Int?, onOpenProfile: () -> Unit) {
+private fun DaySummary(
+    entries: List<FoodEntry>, targets: NutritionTargets?, burnedKcal: Int?, onOpenProfile: () -> Unit, onCopy: () -> Unit,
+) {
     val kcal = entries.sumOf { it.kcal }
     val p = entries.sumOf { it.proteinG.toDouble() }.toFloat()
     val c = entries.sumOf { it.carbsG.toDouble() }.toFloat()
@@ -149,7 +160,10 @@ private fun DaySummary(entries: List<FoodEntry>, targets: NutritionTargets?, bur
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FilledTonalButton(onClick = onOpenProfile) { Text("Open Me") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onOpenProfile) { Text("Open Me") }
+                if (entries.isNotEmpty()) OutlinedButton(onClick = onCopy) { Text("Copy for AI") }
+            }
             return@SectionCard
         }
         val left = targets.kcal - kcal
@@ -186,6 +200,52 @@ private fun DaySummary(entries: List<FoodEntry>, targets: NutritionTargets?, bur
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        OutlinedButton(onClick = onCopy, modifier = Modifier.fillMaxWidth()) { Text("Copy totals to ask an AI for a meal") }
+    }
+}
+
+/** Plain text of the day's food, targets and what's left, ready to paste into any AI chat. */
+private fun foodSummaryForAi(
+    dayLabel: String, entries: List<FoodEntry>, targets: NutritionTargets?, goal: String?, burnedKcal: Int?,
+): String {
+    val kcal = entries.sumOf { it.kcal }
+    val p = entries.sumOf { it.proteinG.toDouble() }.roundToInt()
+    val c = entries.sumOf { it.carbsG.toDouble() }.roundToInt()
+    val f = entries.sumOf { it.fatG.toDouble() }.roundToInt()
+    fun line(name: String, eaten: Int, target: Int?, unit: String): String {
+        if (target == null) return "- $name: $eaten $unit eaten"
+        val left = target - eaten
+        return "- $name: $eaten of $target $unit eaten (" + (if (left >= 0) "$left $unit left" else "${-left} $unit over") + ")"
+    }
+    return buildString {
+        appendLine("My food log $dayLabel:")
+        appendLine(line("Calories", kcal, targets?.kcal, "kcal"))
+        appendLine(line("Protein", p, targets?.proteinG, "g"))
+        appendLine(line("Carbs", c, targets?.carbsG, "g"))
+        appendLine(line("Fat", f, targets?.fatG, "g"))
+        if (burnedKcal != null) appendLine("- Active calories from my watch: $burnedKcal kcal (already included in the targets)")
+        if (entries.isNotEmpty()) {
+            appendLine()
+            appendLine("What I've eaten:")
+            entries.sortedBy { it.createdAt }.forEach {
+                appendLine("- ${it.meal.label}: ${it.title} (${it.kcal} kcal, P ${it.proteinG.roundToInt()} g, C ${it.carbsG.roundToInt()} g, F ${it.fatG.roundToInt()} g)")
+            }
+        }
+        appendLine()
+        if (goal != null) appendLine("My goal: $goal.")
+        append(
+            if (targets != null) "Suggest a meal that fits what I have left, especially the protein."
+            else "Suggest a balanced, high-protein meal.",
+        )
+    }
+}
+
+private fun copyForAi(context: android.content.Context, text: String) {
+    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+    cm.setPrimaryClip(android.content.ClipData.newPlainText("MyFit food totals", text))
+    // Android 13+ shows its own "Copied" confirmation.
+    if (android.os.Build.VERSION.SDK_INT < 33) {
+        android.widget.Toast.makeText(context, "Copied. Paste it into any AI chat.", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

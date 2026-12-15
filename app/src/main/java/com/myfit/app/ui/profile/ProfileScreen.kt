@@ -141,7 +141,7 @@ fun ProfileScreen(vm: AppViewModel, onOpenBody: () -> Unit) {
     }
 
     when (picker) {
-        "goal" -> ChoiceDialog("Training goal", Goal.entries, p.goal, { it.label }, "Your plan will be rebuilt for the new goal.",
+        "goal" -> ChoiceDialog("Training goal", Goal.entries, p.goal, { it.label }, "Your plan will be rebuilt for the new goal. \"Build muscle + lose fat\" trains like Build muscle and eats like Lose fat.",
             onDismiss = { picker = null }) { vm.saveProfile(p.copy(goal = it), null); picker = null }
         "experience" -> ChoiceDialog("Experience", Experience.entries, p.experience, { it.label }, "Beginners get one set fewer on the big lifts.",
             onDismiss = { picker = null }) { vm.saveProfile(p.copy(experience = it), null); picker = null }

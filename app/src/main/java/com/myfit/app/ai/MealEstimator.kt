@@ -56,7 +56,7 @@ class MealEstimator(private val apiKey: String, private val model: String = AiPr
             // If a safety check declines the request, let the API retry it on a fallback model.
             .put("fallbacks", "default")
         val res = try {
-            Http.post(
+            withRetry { Http.post(
                 "https://api.anthropic.com/v1/messages",
                 mapOf(
                     "x-api-key" to apiKey,
@@ -64,7 +64,7 @@ class MealEstimator(private val apiKey: String, private val model: String = AiPr
                     "anthropic-beta" to "server-side-fallback-2026-07-01",
                 ),
                 body,
-            )
+            ) }
         } catch (e: Exception) {
             throw friendlyError("Claude", e)
         }
