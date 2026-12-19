@@ -63,7 +63,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.alpha
 
 @Composable
 fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
@@ -135,13 +134,11 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
                 }
                 val sore = soreByDay[day.day.dayOfWeek].orEmpty()
                 SoreMuscles(day, sore) { vm.setSore(day.day.dayOfWeek, it) }
-                day.exercises.forEach { pe ->
+                Exercises.tempPlan(day.exercises, sore).forEach { (pe, replaced) ->
                     val ex = Exercises.find(pe.exerciseId) ?: return@forEach
-                    val skipped = ex.hits(sore)
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .alpha(if (skipped) 0.4f else 1f)
                             .clip(MaterialTheme.shapes.medium)
                             .clickable { detail = pe }
                             .padding(vertical = 4.dp),
@@ -150,13 +147,15 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
                         ExerciseAnimation(ex, Modifier.size(56.dp).clip(MaterialTheme.shapes.medium), animate = false)
                         Column(Modifier.padding(start = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(ex.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            replaced?.let {
+                                Text("Instead of ${it.name}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
                             Text(targetText(pe, ex), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             lastSets[ex.id]?.let {
                                 Text("Last: ${lastSetText(it, ex)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
-                        if (skipped) Pill("Skipped", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
-                        else Pill(weightText(recs[pe.id], ex), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
+                        Pill(weightText(recs[pe.id], ex), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -179,7 +178,7 @@ private fun lastSetText(set: SetLog, ex: Exercise): String {
     }
 }
 
-/** A drop-down to tick sore muscles; their exercises are skipped in a temporary plan until this workout is done. */
+/** A drop-down to tick sore muscles; their exercises are swapped in a temporary plan until this workout is done. */
 @Composable
 private fun SoreMuscles(day: PlanDayFull, sore: Set<Muscle>, onChange: (Set<Muscle>) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -206,7 +205,7 @@ private fun SoreMuscles(day: PlanDayFull, sore: Set<Muscle>, onChange: (Set<Musc
     }
     if (sore.isNotEmpty()) {
         Text(
-            "Temporary plan: exercises for sore muscles are skipped until you finish this workout.",
+            "Temporary plan: exercises for sore muscles are swapped for other ones until you finish this workout.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

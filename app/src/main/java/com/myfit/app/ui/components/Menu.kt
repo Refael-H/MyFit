@@ -219,8 +219,10 @@ fun MenuOverlay(
             }
             Spacer(Modifier.weight(1f))
             val foot = window(progress, 0.6f, 0.4f)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() }
             Text(
-                "MyFit · train, eat, recover",
+                "MyFit${version?.let { " v$it" } ?: ""} · train, eat, recover",
                 Modifier.graphicsLayer { alpha = foot * 0.7f },
                 color = Color.White,
                 style = MaterialTheme.typography.bodySmall,

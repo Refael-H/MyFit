@@ -242,4 +242,44 @@ object Exercises {
         val sameMuscle = all.filter { it.id != id && it.primary == ex.primary && it !in curated && it.timed == ex.timed }
         return curated + sameMuscle
     }
+
+    /**
+     * A stand-in for [id] that works none of the [sore] muscles and isn't in [taken] (the day's other exercises).
+     * Prefers the curated swaps, then the same kind of move (compound or isolation, reps or time),
+     * then a muscle the day doesn't already train. Null if nothing fits.
+     */
+    fun replacementFor(id: String, sore: Set<Muscle>, taken: Set<String>, dayMuscles: Set<Muscle>): Exercise? {
+        val ex = find(id) ?: return null
+        val alts = alternatives(id).map { it.id }
+        return all
+            .filter { it.id != id && it.id !in taken && !it.hits(sore) && it.timed == ex.timed }
+            .sortedWith(
+                compareBy<Exercise>(
+                    { if (it.id in alts) alts.indexOf(it.id) else Int.MAX_VALUE },
+                    { if (it.compound == ex.compound) 0 else 1 },
+                    { if (it.primary in dayMuscles) 1 else 0 },
+                    { if (it.equipment == ex.equipment) 0 else 1 },
+                )
+            )
+            .firstOrNull()
+    }
+
+    /**
+     * The day's exercises with each one that works a [sore] muscle swapped for a stand-in
+     * (same sets, reps and rest). Exercises with no stand-in are left out.
+     * Returns pairs of (exercise to do, original it replaces or null).
+     */
+    fun tempPlan(items: List<com.myfit.app.data.PlanExercise>, sore: Set<Muscle>): List<Pair<com.myfit.app.data.PlanExercise, Exercise?>> {
+        if (sore.isEmpty()) return items.map { it to null }
+        val taken = items.map { it.exerciseId }.toMutableSet()
+        val dayMuscles = items.mapNotNull { find(it.exerciseId) }.filter { !it.hits(sore) }.map { it.primary }.toMutableSet()
+        return items.mapNotNull { pe ->
+            val ex = find(pe.exerciseId) ?: return@mapNotNull null
+            if (!ex.hits(sore)) return@mapNotNull pe to null
+            val rep = replacementFor(ex.id, sore, taken, dayMuscles) ?: return@mapNotNull null
+            taken += rep.id
+            dayMuscles += rep.primary
+            pe.copy(exerciseId = rep.id) to ex
+        }
+    }
 }

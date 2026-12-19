@@ -55,10 +55,10 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
 
     /** Suggested weight for every exercise in the plan, keyed by plan-exercise id. */
     val recommendations: StateFlow<Map<Long, Recommendation>> =
-        combine(repo.plan, repo.finishedSets, repo.profile, repo.bodyEntries) { plan, sets, profile, body ->
+        combine(repo.plan, repo.finishedSets, repo.profile, repo.bodyEntries, app.settings.sore) { plan, sets, profile, body, sore ->
             val bodyWeight = body.lastOrNull { it.weightKg != null }?.weightKg
             val byExercise = sets.groupBy { it.exerciseId }.mapValues { (_, v) -> v.sortedByDescending { it.loggedAt } }
-            plan.flatMap { it.exercises }.mapNotNull { pe ->
+            plan.flatMap { d -> Exercises.tempPlan(d.exercises, sore[d.day.dayOfWeek].orEmpty()).map { it.first } }.mapNotNull { pe ->
                 val ex = Exercises.find(pe.exerciseId) ?: return@mapNotNull null
                 pe.id to Progression.recommend(ex, pe, byExercise[pe.exerciseId].orEmpty(), bodyWeight, profile)
             }.toMap()

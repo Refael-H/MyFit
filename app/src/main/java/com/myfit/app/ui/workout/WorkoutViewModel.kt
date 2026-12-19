@@ -67,7 +67,7 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
             val id = repo.startOrResume(dayOfWeek)
             val session = repo.session(id) ?: return@launch
             val sore = app.settings.sore.value[dayOfWeek].orEmpty()
-            planned = repo.planFor(dayOfWeek).filter { pe -> Exercises.find(pe.exerciseId)?.hits(sore) != true }
+            planned = Exercises.tempPlan(repo.planFor(dayOfWeek), sore).map { it.first }
             profile = repo.profile.first()
             restBetweenExercises = PlanGenerator.restBetweenExercises(profile.goal)
             bodyWeight = repo.latestWeight()
