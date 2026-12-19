@@ -31,6 +31,9 @@ data class Exercise(
 ) {
     val isBodyweight: Boolean get() = startRatio == 0f
     val muscles: List<Muscle> get() = listOf(primary) + secondary
+
+    /** True if this exercise works any of the [sore] muscles, so it is left out of a temporary plan. */
+    fun hits(sore: Set<Muscle>): Boolean = muscles.any { it in sore }
 }
 
 object Exercises {

@@ -52,6 +52,18 @@ import com.myfit.app.ui.components.weightText
 import com.myfit.app.ui.dayName
 import com.myfit.app.ui.fmtRest
 import com.myfit.app.ui.fmtTime
+import com.myfit.app.ui.fmtKg
+import com.myfit.app.data.SetLog
+import com.myfit.app.domain.Equipment
+import com.myfit.app.domain.Exercise
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.alpha
 
 @Composable
 fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
@@ -59,6 +71,8 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
     val plan by vm.plan.collectAsStateWithLifecycle()
     val recs by vm.recommendations.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val lastSets by vm.lastSets.collectAsStateWithLifecycle()
+    val soreByDay by vm.sore.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var detail by remember { mutableStateOf<PlanExercise?>(null) }
 
@@ -119,11 +133,15 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
                 recoveryNote(day, plan)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                val sore = soreByDay[day.day.dayOfWeek].orEmpty()
+                SoreMuscles(day, sore) { vm.setSore(day.day.dayOfWeek, it) }
                 day.exercises.forEach { pe ->
                     val ex = Exercises.find(pe.exerciseId) ?: return@forEach
+                    val skipped = ex.hits(sore)
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            .alpha(if (skipped) 0.4f else 1f)
                             .clip(MaterialTheme.shapes.medium)
                             .clickable { detail = pe }
                             .padding(vertical = 4.dp),
@@ -133,8 +151,12 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
                         Column(Modifier.padding(start = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(ex.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(targetText(pe, ex), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            lastSets[ex.id]?.let {
+                                Text("Last: ${lastSetText(it, ex)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
-                        Pill(weightText(recs[pe.id], ex), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
+                        if (skipped) Pill("Skipped", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Pill(weightText(recs[pe.id], ex), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -143,6 +165,51 @@ fun PlanScreen(vm: AppViewModel, onStartWorkout: (Int) -> Unit) {
     detail?.let { pe ->
         val ex = Exercises.find(pe.exerciseId)
         if (ex != null) ExerciseDetailDialog(ex, pe, recs[pe.id]) { detail = null }
+    }
+}
+
+/** "60 kg × 8", "12 kg each × 10", "12 reps" or "45 sec". */
+private fun lastSetText(set: SetLog, ex: Exercise): String {
+    val amount = if (ex.timed) "${set.reps} sec" else "${set.reps} reps"
+    return when {
+        set.weightKg == 0f -> amount
+        ex.equipment == Equipment.DUMBBELL -> "${fmtKg(set.weightKg)} kg each × ${set.reps}"
+        ex.timed -> "${fmtKg(set.weightKg)} kg × $amount"
+        else -> "${fmtKg(set.weightKg)} kg × ${set.reps}"
+    }
+}
+
+/** A drop-down to tick sore muscles; their exercises are skipped in a temporary plan until this workout is done. */
+@Composable
+private fun SoreMuscles(day: PlanDayFull, sore: Set<Muscle>, onChange: (Set<Muscle>) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val worked = day.exercises.mapNotNull { Exercises.find(it.exerciseId) }.flatMap { it.muscles }.toSet()
+    val options = Muscle.entries.filter { it in worked || it in sore }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            TextButton(onClick = { open = true }) {
+                Text(if (sore.isEmpty()) "Sore muscles?" else "Sore: ${sore.sortedBy { it.ordinal }.joinToString { it.label }}")
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { m ->
+                    DropdownMenuItem(
+                        text = { Text(m.label) },
+                        leadingIcon = { Checkbox(checked = m in sore, onCheckedChange = null) },
+                        onClick = { onChange(if (m in sore) sore - m else sore + m) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (sore.isNotEmpty()) TextButton(onClick = { onChange(emptySet()) }) { Text("Full plan") }
+    }
+    if (sore.isNotEmpty()) {
+        Text(
+            "Temporary plan: exercises for sore muscles are skipped until you finish this workout.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

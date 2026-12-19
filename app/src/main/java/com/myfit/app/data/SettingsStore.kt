@@ -63,6 +63,23 @@ class SettingsStore(context: Context) {
         _stepSource.value = pkg
     }
 
+    private val _sore = MutableStateFlow(
+        (1..7).associateWith { day ->
+            prefs.getString(sorePref(day), "").orEmpty().split(',')
+                .mapNotNull { n -> runCatching { com.myfit.app.domain.Muscle.valueOf(n) }.getOrNull() }.toSet()
+        }.filterValues { it.isNotEmpty() }
+    )
+
+    /** Sore muscles marked per gym day (1 = Monday … 7 = Sunday). Their exercises are skipped until the workout is done. */
+    val sore: StateFlow<Map<Int, Set<com.myfit.app.domain.Muscle>>> = _sore.asStateFlow()
+
+    fun setSore(dayOfWeek: Int, muscles: Set<com.myfit.app.domain.Muscle>) {
+        prefs.edit().putString(sorePref(dayOfWeek), muscles.joinToString(",") { it.name }).apply()
+        _sore.value = if (muscles.isEmpty()) _sore.value - dayOfWeek else _sore.value + (dayOfWeek to muscles)
+    }
+
+    private fun sorePref(day: Int) = "sore_$day"
+
     private companion object {
         const val KEY_API = "claude_api_key"
         const val KEY_PROVIDER = "ai_provider"

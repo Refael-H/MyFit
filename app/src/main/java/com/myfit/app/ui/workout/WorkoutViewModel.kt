@@ -66,7 +66,8 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
         viewModelScope.launch {
             val id = repo.startOrResume(dayOfWeek)
             val session = repo.session(id) ?: return@launch
-            planned = repo.planFor(dayOfWeek)
+            val sore = app.settings.sore.value[dayOfWeek].orEmpty()
+            planned = repo.planFor(dayOfWeek).filter { pe -> Exercises.find(pe.exerciseId)?.hits(sore) != true }
             profile = repo.profile.first()
             restBetweenExercises = PlanGenerator.restBetweenExercises(profile.goal)
             bodyWeight = repo.latestWeight()
@@ -190,6 +191,8 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
                 return@launch
             }
             val session = repo.finish(id)
+            // The temporary plan for sore muscles was for this one workout.
+            app.settings.setSore(dayOfWeek, emptySet())
             // If Zepp recorded this workout, take its time, heart rate and calories, and don't add a second
             // copy to Health Connect. Otherwise save MyFit's own session there.
             val watch = WatchSync.recent(app.health, days = 30)

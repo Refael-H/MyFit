@@ -164,6 +164,21 @@ class FoodViewModel(private val app: MyFitApp) : ViewModel() {
         viewModelScope.launch { repo.addFood(entry(title.ifBlank { "Food" }, "", kcal, protein, carbs, fat)) }
     }
 
+    private val _draft = MutableStateFlow<FoodEntry?>(null)
+
+    /** A past food line copied into manual entry, waiting to be shown there. */
+    val draft: StateFlow<FoodEntry?> = _draft.asStateFlow()
+
+    /** Copies a logged line into manual entry and moves to today, so it is added as a new entry for today. */
+    fun copyToManual(e: FoodEntry) {
+        _day.value = LocalDate.now().toEpochDay()
+        _draft.value = e
+    }
+
+    fun draftShown() {
+        _draft.value = null
+    }
+
     fun logSaved(meal: SavedMeal) {
         viewModelScope.launch { repo.addFood(entry(meal.title, meal.details, meal.kcal, meal.proteinG, meal.carbsG, meal.fatG)) }
     }

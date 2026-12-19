@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -62,6 +63,20 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
                 pe.id to Progression.recommend(ex, pe, byExercise[pe.exerciseId].orEmpty(), bodyWeight, profile)
             }.toMap()
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Per exercise id, the heaviest set of the last finished workout that had it. */
+    val lastSets: StateFlow<Map<String, SetLog>> =
+        repo.finishedSets.map { sets ->
+            sets.groupBy { it.exerciseId }.mapValues { (_, v) ->
+                val lastSession = v.maxBy { it.loggedAt }.sessionId
+                v.filter { it.sessionId == lastSession }.maxWith(compareBy<SetLog> { it.weightKg }.thenBy { it.reps })
+            }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Sore muscles per gym day; their exercises are skipped in a temporary plan. */
+    val sore: StateFlow<Map<Int, Set<com.myfit.app.domain.Muscle>>> = app.settings.sore
+
+    fun setSore(dayOfWeek: Int, muscles: Set<com.myfit.app.domain.Muscle>) = app.settings.setSore(dayOfWeek, muscles)
 
     /** Daily calorie and macro targets from profile + latest weight. */
     val targets: StateFlow<NutritionTargets?> =

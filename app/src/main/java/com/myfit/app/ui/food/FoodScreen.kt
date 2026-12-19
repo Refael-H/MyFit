@@ -54,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import com.myfit.app.ui.fmtKg
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -98,9 +100,14 @@ fun FoodScreen(appVm: AppViewModel, onOpenProfile: () -> Unit) {
     val profile by appVm.profile.collectAsStateWithLifecycle()
     val today = LocalDate.now().toEpochDay()
     val context = LocalContext.current
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val draft by vm.draft.collectAsStateWithLifecycle()
+    // A copied food line opens in manual entry: scroll up to the Add food card.
+    LaunchedEffect(draft) { if (draft != null) listState.animateScrollToItem(2) }
 
     ScreenScaffold(
         title = "Food",
+        listState = listState,
         subtitle = when (day) {
             today -> "Today"
             today - 1 -> "Yesterday"
@@ -417,6 +424,8 @@ private fun AddFoodCard(vm: FoodViewModel, hasKey: Boolean, aiName: String, onOp
         AnimatedVisibility(manual) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { ManualEntry(vm) { manual = false } }
         }
+        val draft by vm.draft.collectAsStateWithLifecycle()
+        LaunchedEffect(draft) { if (draft != null) manual = true }
     }
 
     // Clear the description once a meal was added to the log.
@@ -504,6 +513,16 @@ private fun ManualEntry(vm: FoodViewModel, onDone: () -> Unit) {
     var f by rememberSaveable { mutableStateOf("") }
     val numbers = KeyboardOptions(keyboardType = KeyboardType.Decimal)
     val shape = MaterialTheme.shapes.medium
+    val draft by vm.draft.collectAsStateWithLifecycle()
+    LaunchedEffect(draft) {
+        val d = draft ?: return@LaunchedEffect
+        title = d.title
+        kcal = d.kcal.toString()
+        p = fmtKg(d.proteinG)
+        c = fmtKg(d.carbsG)
+        f = fmtKg(d.fatG)
+        vm.draftShown()
+    }
 
     OutlinedTextField(title, { title = it }, label = { Text("Name") }, singleLine = true, shape = shape, modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -566,7 +585,13 @@ private fun MealSection(type: MealType, list: List<FoodEntry>, vm: FoodViewModel
         list.forEachIndexed { i, e ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClickLabel = "Copy to manual entry") { vm.copyToManual(e) },
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text(
                         "${e.kcal} kcal · P ${e.proteinG.roundToInt()} · C ${e.carbsG.roundToInt()} · F ${e.fatG.roundToInt()} g",

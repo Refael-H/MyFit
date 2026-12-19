@@ -85,11 +85,14 @@ fun ScreenScaffold(
     action: (@Composable () -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
     bottomPadding: Dp = 24.dp,
+    listState: androidx.compose.foundation.lazy.LazyListState? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    val state = listState ?: androidx.compose.foundation.lazy.rememberLazyListState()
     Scaffold(containerColor = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) { padding ->
         LazyColumn(
             Modifier.padding(padding).fillMaxSize(),
+            state = state,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
