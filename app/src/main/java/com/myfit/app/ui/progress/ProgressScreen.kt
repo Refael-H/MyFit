@@ -48,6 +48,7 @@ import com.myfit.app.ui.components.LineChart
 import com.myfit.app.ui.components.ScreenScaffold
 import com.myfit.app.ui.components.SectionCard
 import com.myfit.app.ui.components.Stat
+import com.myfit.app.ui.components.WorkoutSetsDialog
 import com.myfit.app.ui.components.fmtVolume
 import com.myfit.app.ui.epochDayOf
 import com.myfit.app.ui.fmtDate
@@ -91,6 +92,16 @@ private fun LiftsSection(vm: AppViewModel, header: @Composable () -> Unit, onOpe
             .sortedByDescending { (_, list) -> list.maxOf { it.loggedAt } }
     }
     val setsBySession = remember(sets) { sets.groupBy { it.sessionId } }
+    /** Open "fix sets" dialog: the workout, and one exercise id if it was opened from that exercise. */
+    var fixing by remember { mutableStateOf<Pair<Long, String?>?>(null) }
+    fixing?.let { (sessionId, exId) ->
+        val session = sessions.find { it.id == sessionId }
+        WorkoutSetsDialog(
+            title = session?.let { "${it.title}, ${fmtDate(it.epochDay)}" } ?: "Workout",
+            sets = setsBySession[sessionId].orEmpty().filter { exId == null || it.exerciseId == exId },
+            onSave = vm::updateSets, onDelete = vm::deleteSet, onDismiss = { fixing = null },
+        )
+    }
 
     ScreenScaffold(title = "Progress", header = header) {
         item {
@@ -117,16 +128,17 @@ private fun LiftsSection(vm: AppViewModel, header: @Composable () -> Unit, onOpe
             }
         } else {
             item { SectionLabel("Exercises") }
-            items(byExercise, key = { it.first.id }) { (ex, list) -> ExerciseProgressCard(ex, list) }
+            items(byExercise, key = { it.first.id }) { (ex, list) -> ExerciseProgressCard(ex, list) { fixing = it to ex.id } }
         }
 
         if (sessions.isNotEmpty()) {
             item { SectionLabel("Workout history") }
             item {
                 SectionCard {
+                    Text("Tap a workout to fix its sets.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     sessions.take(50).forEachIndexed { i, s ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SessionRow(s, setsBySession[s.id].orEmpty())
+                        SessionRow(s, setsBySession[s.id].orEmpty()) { fixing = s.id to null }
                     }
                 }
             }
@@ -140,7 +152,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun ExerciseProgressCard(ex: Exercise, sets: List<SetLog>) {
+private fun ExerciseProgressCard(ex: Exercise, sets: List<SetLog>, onFix: (Long) -> Unit) {
     var expanded by rememberSaveable(ex.id) { mutableStateOf(false) }
     val bodyweight = sets.all { it.weightKg == 0f }
     // One point per session: best estimated 1-rep max, or most reps for body-weight work.
@@ -192,6 +204,7 @@ private fun ExerciseProgressCard(ex: Exercise, sets: List<SetLog>) {
                     Text(
                         fmtDate(epochDayOf(s.first().loggedAt)) + ":  " +
                             s.joinToString("  ") { if (it.weightKg == 0f) "${it.reps}" else "${fmtKg(it.weightKg)}×${it.reps}" },
+                        Modifier.fillMaxWidth().clickable(onClickLabel = "Fix these sets") { onFix(s.first().sessionId) }.padding(vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -201,10 +214,10 @@ private fun ExerciseProgressCard(ex: Exercise, sets: List<SetLog>) {
 }
 
 @Composable
-private fun SessionRow(s: WorkoutSession, sets: List<SetLog>) {
+private fun SessionRow(s: WorkoutSession, sets: List<SetLog>, onClick: () -> Unit) {
     val volume = sets.sumOf { (it.weightKg * it.reps).toDouble() }
     val minutes = s.finishedAt?.let { (it - s.startedAt) / 60_000 }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(s.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(fmtDate(s.epochDay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

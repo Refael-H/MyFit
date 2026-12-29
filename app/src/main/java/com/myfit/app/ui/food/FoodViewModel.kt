@@ -13,7 +13,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.myfit.app.MyFitApp
 import com.myfit.app.ai.EstimateException
+import com.myfit.app.ai.FoodItem
 import com.myfit.app.ai.MealEstimate
+import com.myfit.app.ai.MealItems
 import com.myfit.app.ai.MealAis
 import com.myfit.app.data.FoodEntry
 import com.myfit.app.data.SavedMeal
@@ -125,14 +127,7 @@ class FoodViewModel(private val app: MyFitApp) : ViewModel() {
     fun scale(factor: Float) {
         _estimate.update { s ->
             val r = s.result ?: return@update s
-            s.copy(result = r.copy(items = r.items.map {
-                it.copy(
-                    kcal = (it.kcal * factor).roundToInt(),
-                    proteinG = it.proteinG * factor,
-                    carbsG = it.carbsG * factor,
-                    fatG = it.fatG * factor,
-                )
-            }))
+            s.copy(result = r.copy(items = r.items.map { MealItems.scale(it, factor) }))
         }
     }
 
@@ -148,7 +143,7 @@ class FoodViewModel(private val app: MyFitApp) : ViewModel() {
 
     fun logEstimate(title: String, alsoSave: Boolean) {
         val r = _estimate.value.result ?: return
-        val details = r.items.joinToString("\n") { "${it.name} (${it.portion}) · ${it.kcal} kcal" }
+        val details = MealItems.format(r.items)
         val name = title.ifBlank { r.title }
         viewModelScope.launch {
             repo.addFood(entry(name, details, r.kcal, r.proteinG, r.carbsG, r.fatG))
@@ -186,6 +181,19 @@ class FoodViewModel(private val app: MyFitApp) : ViewModel() {
     fun saveEntryAsFavorite(e: FoodEntry) {
         viewModelScope.launch {
             repo.saveMeal(SavedMeal(title = e.title, details = e.details, kcal = e.kcal, proteinG = e.proteinG, carbsG = e.carbsG, fatG = e.fatG, createdAt = System.currentTimeMillis()))
+        }
+    }
+
+    /** Saves an edited meal; its totals are the sum of its items. */
+    fun updateEntry(e: FoodEntry, title: String, items: List<FoodItem>) {
+        val m = MealEstimate(title.ifBlank { e.title }, items, "")
+        viewModelScope.launch {
+            repo.updateFood(
+                e.copy(
+                    title = m.title, details = MealItems.format(items), kcal = m.kcal,
+                    proteinG = round1(m.proteinG), carbsG = round1(m.carbsG), fatG = round1(m.fatG),
+                )
+            )
         }
     }
 

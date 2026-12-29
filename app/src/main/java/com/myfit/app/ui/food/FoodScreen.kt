@@ -579,6 +579,7 @@ private fun SavedMealsCard(vm: FoodViewModel) {
 @Composable
 private fun MealSection(type: MealType, list: List<FoodEntry>, vm: FoodViewModel) {
     var toDelete by remember { mutableStateOf<FoodEntry?>(null) }
+    var toEdit by remember { mutableStateOf<FoodEntry?>(null) }
     SectionCard(type.label, action = {
         Text("${list.sumOf { it.kcal }} kcal", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }) {
@@ -589,7 +590,7 @@ private fun MealSection(type: MealType, list: List<FoodEntry>, vm: FoodViewModel
                     Modifier
                         .weight(1f)
                         .clip(MaterialTheme.shapes.small)
-                        .clickable(onClickLabel = "Copy to manual entry") { vm.copyToManual(e) },
+                        .clickable(onClickLabel = "Edit meal") { toEdit = e },
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
@@ -607,6 +608,14 @@ private fun MealSection(type: MealType, list: List<FoodEntry>, vm: FoodViewModel
                 }
             }
         }
+    }
+    toEdit?.let { e ->
+        EditMealDialog(
+            e,
+            onSave = { title, items -> vm.updateEntry(e, title, items); toEdit = null },
+            onCopy = { vm.copyToManual(e); toEdit = null },
+            onDismiss = { toEdit = null },
+        )
     }
     toDelete?.let { e ->
         AlertDialog(

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -116,6 +117,9 @@ abstract class FitDao {
     @Insert
     abstract suspend fun insertSet(set: SetLog): Long
 
+    @Update
+    abstract suspend fun updateSets(sets: List<SetLog>)
+
     @Query("DELETE FROM set_log WHERE id = :id")
     abstract suspend fun deleteSet(id: Long)
 
@@ -146,6 +150,9 @@ abstract class FitDao {
 
     @Insert
     abstract suspend fun insertFood(entry: FoodEntry): Long
+
+    @Update
+    abstract suspend fun updateFood(entry: FoodEntry)
 
     @Query("DELETE FROM food_entry WHERE id = :id")
     abstract suspend fun deleteFood(id: Long)

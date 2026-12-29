@@ -34,6 +34,27 @@ class DemoPreviewTest {
         assertTrue("No demo for: $missing", missing.isEmpty())
     }
 
+    /** Poses blend angle by angle, so a pair like 275 → 6 would swing a limb the long way round, through the body. */
+    @Test
+    fun limbsNeverSwingTheLongWayRoundOrBendKneesBackwards() {
+        for (id in Demos.ids) {
+            val d = Demos.forId(id)
+            for ((a, b) in listOf(d.a.legL to d.b.legL, d.a.legR to d.b.legR)) {
+                for ((x, y) in listOf(a.thigh to b.thigh, a.shin to b.shin, a.foot to b.foot)) {
+                    assertTrue("$id: leg turns $x → $y", kotlin.math.abs(x - y) <= 180f)
+                }
+            }
+            for (i in 0..20) {
+                val p = mix(d.a, d.b, i / 20f)
+                for (l in listOf(p.legL, p.legR)) if (l.tx == null) {
+                    // Heel toward the buttock is a positive bend for a person facing +x.
+                    val bend = ((l.thigh - l.shin) % 360f + 540f) % 360f - 180f
+                    assertTrue("$id at ${i / 20f}: knee bent backwards by ${-bend}°", bend >= -1f)
+                }
+            }
+        }
+    }
+
     @Test
     fun writePreviews() {
         val dir = File("build/demo-previews").apply { mkdirs() }

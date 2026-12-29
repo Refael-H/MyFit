@@ -35,6 +35,8 @@ data class ExerciseBlock(
     val sets: List<SetLog>,
     /** Set when this exercise replaces the planned one (machine taken). */
     val swappedFrom: Exercise? = null,
+    /** Added by hand for this workout only. */
+    val extra: Boolean = false,
 )
 
 data class WorkoutUi(
@@ -62,6 +64,9 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
     /** Today's swaps: plan-exercise id → exercise done instead. */
     private val swaps = MutableStateFlow<Map<Long, String>>(emptyMap())
 
+    /** Exercises added by hand today, on top of the plan. */
+    private val extras = MutableStateFlow<List<String>>(emptyList())
+
     init {
         viewModelScope.launch {
             val id = repo.startOrResume(dayOfWeek)
@@ -71,8 +76,12 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
             profile = repo.profile.first()
             restBetweenExercises = PlanGenerator.restBetweenExercises(profile.goal)
             bodyWeight = repo.latestWeight()
-            swaps.value = inferSwaps(repo.setsForOnce(id).map { it.exerciseId }.toSet())
-            combine(repo.setsFor(id), swaps) { sets, sw -> sets to sw }.collect { (sets, sw) ->
+            val logged = repo.setsForOnce(id).map { it.exerciseId }.toSet()
+            val added = app.settings.extras(id)
+            swaps.value = inferSwaps(logged - added.toSet())
+            // Anything logged that is neither planned nor a swap is an extra too, so no logged set is ever hidden.
+            extras.value = (added + (logged - planned.map { it.exerciseId }.toSet() - swaps.value.values.toSet())).distinct()
+            combine(repo.setsFor(id), swaps, extras) { sets, sw, ex -> Triple(sets, sw, ex) }.collect { (sets, sw, extraIds) ->
                 val blocks = planned.mapNotNull { pe ->
                     val exId = sw[pe.id] ?: pe.exerciseId
                     val ex = Exercises.find(exId) ?: return@mapNotNull null
@@ -81,10 +90,32 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
                         p, ex, rec(p, ex, id), sets.filter { it.exerciseId == exId },
                         swappedFrom = Exercises.find(pe.exerciseId).takeIf { exId != pe.exerciseId },
                     )
+                } + extraIds.mapNotNull { exId ->
+                    val ex = Exercises.find(exId) ?: return@mapNotNull null
+                    val p = extraPlan(ex)
+                    ExerciseBlock(p, ex, rec(p, ex, id), sets.filter { it.exerciseId == exId }, extra = true)
                 }
                 _state.update { st -> st.copy(loading = false, sessionId = id, title = session.title, blocks = blocks) }
             }
         }
+    }
+
+    /** A stand-in plan line for an extra. Its id is negative, so it never clashes with a real plan line. */
+    private fun extraPlan(ex: Exercise): PlanExercise {
+        val g = PlanGenerator.extra(ex, profile.goal, profile.experience)
+        return PlanExercise(
+            id = -1L - Exercises.all.indexOf(ex), dayOfWeek = dayOfWeek, position = 0, exerciseId = ex.id,
+            sets = g.sets, repsMin = g.repsMin, repsMax = g.repsMax, restSec = g.restSec,
+        )
+    }
+
+    fun addExtra(exerciseId: String) = setExtras(extras.value + exerciseId)
+
+    fun removeExtra(block: ExerciseBlock) = setExtras(extras.value - block.exercise.id)
+
+    private fun setExtras(ids: List<String>) {
+        extras.value = ids.distinct()
+        app.settings.setExtras(_state.value.sessionId, extras.value)
     }
 
     private suspend fun rec(pe: PlanExercise, ex: Exercise, sessionId: Long): Recommendation =
@@ -144,6 +175,10 @@ class WorkoutViewModel(private val app: MyFitApp, private val dayOfWeek: Int) : 
                 repo.logSet(_state.value.sessionId, block.exercise.id, block.rec.weightKg, block.plan.repsMax)
             }
         }
+    }
+
+    fun updateSets(sets: List<SetLog>) {
+        viewModelScope.launch { repo.updateSets(sets) }
     }
 
     fun deleteSet(set: SetLog) {

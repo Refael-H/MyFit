@@ -80,7 +80,19 @@ class SettingsStore(context: Context) {
 
     private fun sorePref(day: Int) = "sore_$day"
 
+    /** Exercises added by hand to one workout, so they are still there when it is resumed. */
+    fun extras(sessionId: Long): List<String> {
+        val (id, list) = prefs.getString(KEY_EXTRAS, null)?.split(':', limit = 2)?.takeIf { it.size == 2 } ?: return emptyList()
+        return if (id == sessionId.toString()) list.split(',').filter { it.isNotBlank() } else emptyList()
+    }
+
+    /** Only the latest workout's extras are kept. */
+    fun setExtras(sessionId: Long, exerciseIds: List<String>) {
+        prefs.edit().putString(KEY_EXTRAS, "$sessionId:${exerciseIds.joinToString(",")}").apply()
+    }
+
     private companion object {
+        const val KEY_EXTRAS = "workout_extras"
         const val KEY_API = "claude_api_key"
         const val KEY_PROVIDER = "ai_provider"
         const val KEY_STEPS = "step_source"

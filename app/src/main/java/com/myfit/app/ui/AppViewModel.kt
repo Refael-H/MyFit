@@ -73,6 +73,15 @@ class AppViewModel(private val app: MyFitApp) : ViewModel() {
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
+    /** Corrects sets of a finished workout. Charts, "last" weights and suggestions follow by themselves. */
+    fun updateSets(sets: List<SetLog>) {
+        viewModelScope.launch { repo.updateSets(sets) }
+    }
+
+    fun deleteSet(set: SetLog) {
+        viewModelScope.launch { repo.deleteSet(set.id) }
+    }
+
     /** Sore muscles per gym day; their exercises are skipped in a temporary plan. */
     val sore: StateFlow<Map<Int, Set<com.myfit.app.domain.Muscle>>> = app.settings.sore
 

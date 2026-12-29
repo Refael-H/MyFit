@@ -164,22 +164,24 @@ object Demos {
             }
         },
 
+        // Face down, so the head is toward +x: that way the knees bend up behind the body.
         "leg_curl" to Demo(
-            Pose(0f, 0.36f, Anchor.HIP, torso = 180f, neck = 165f, armL = Arm(228f, 175f, 22f, 0f), legL = Leg(0f, 0f, foot = 290f)),
-            Pose(0f, 0.36f, Anchor.HIP, torso = 180f, neck = 165f, armL = Arm(228f, 175f, 22f, 0f), legL = Leg(0f, 105f, foot = 15f)),
+            Pose(0f, 0.36f, Anchor.HIP, torso = 0f, neck = 15f, armL = Arm(312f, 5f, 22f, 0f), legL = Leg(180f, 180f, foot = 250f)),
+            Pose(0f, 0.36f, Anchor.HIP, torso = 0f, neck = 15f, armL = Arm(312f, 5f, 22f, 0f), legL = Leg(180f, 75f, foot = 145f)),
             yaw = 26f, pitch = 16f,
         ) { b ->
-            box(-0.42f, 0.24f, -0.14f, 0.24f, 0.28f, 0.14f)
-            box(-0.38f, 0f, -0.08f, 0.2f, 0.24f, 0.08f, Role.FRAME, bias = -0.3f)
-            val roller = b.ankles + v(0f, 0f) + (b.ankles - b.knee[1]).norm().let { v(-it.y, it.x) } * 0.045f
+            box(-0.24f, 0.24f, -0.14f, 0.42f, 0.28f, 0.14f)
+            box(-0.2f, 0f, -0.08f, 0.38f, 0.24f, 0.08f, Role.FRAME, bias = -0.3f)
+            val roller = b.ankles + (b.ankles - b.knee[1]).norm().let { v(it.y, -it.x) } * 0.045f
             cap(v(roller.x, roller.y, -0.13f), v(roller.x, roller.y, 0.13f), 0.035f, Role.PAD)
             cap(v(b.knee[1].x, 0.3f, 0.17f), v(roller.x, roller.y, 0.17f), 0.012f, Role.FRAME)
             for (i in 0..1) cap(b.hand[i] + v(0f, 0f, -0.03f), b.hand[i] + v(0f, 0f, 0.03f), 0.014f, Role.FRAME)
         },
 
+        // Angles keep counting past 360 so the shin swings forward and up, not backwards through the knee.
         "leg_extension" to Demo(
             Pose(0f, 0.34f, Anchor.HIP, torso = 98f, neck = 94f, armL = Arm(270f, 300f, 16f, 0f), legL = Leg(0f, 275f, foot = 0f)),
-            Pose(0f, 0.34f, Anchor.HIP, torso = 98f, neck = 94f, armL = Arm(270f, 300f, 16f, 0f), legL = Leg(0f, 6f, foot = 96f)),
+            Pose(0f, 0.34f, Anchor.HIP, torso = 98f, neck = 94f, armL = Arm(270f, 300f, 16f, 0f), legL = Leg(0f, 356f, foot = 81f)),
             yaw = 30f,
         ) { b ->
             box(-0.08f, 0.24f, -0.16f, 0.2f, 0.27f, 0.16f)
@@ -195,7 +197,7 @@ object Demos {
 
         "calf_raise" to Demo(
             Pose(0f, 0.075f, torso = 90f, armL = Arm(280f, 88f, 22f, 0f), legL = Leg(foot = 15f)),
-            Pose(0.015f, 0.14f, torso = 90f, armL = Arm(280f, 88f, 22f, 0f), legL = Leg(foot = 320f)),
+            Pose(0.015f, 0.14f, torso = 90f, armL = Arm(280f, 88f, 22f, 0f), legL = Leg(foot = -40f)),
             yaw = 30f,
         ) { b ->
             box(0.04f, 0f, -0.2f, 0.18f, 0.085f, 0.2f, Role.FRAME)

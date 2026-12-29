@@ -70,6 +70,12 @@ object PlanGenerator {
         return if (experience == Experience.BEGINNER && s.sets > 3) s.copy(sets = s.sets - 1) else s
     }
 
+    /** Sets, reps and rest for an exercise added by hand to a workout. */
+    fun extra(ex: Exercise, goal: Goal, experience: Experience): GeneratedExercise {
+        val s = scheme(goal, ex, experience)
+        return GeneratedExercise(ex.id, s.sets, s.min, s.max, s.rest)
+    }
+
     /** Rest after finishing all sets of one exercise, before starting the next. */
     fun restBetweenExercises(goal: Goal): Int = when (goal.training) {
         Goal.STRENGTH -> 180

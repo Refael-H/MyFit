@@ -124,6 +124,7 @@ class FitRepository(private val dao: FitDao) {
         )
     }
 
+    suspend fun updateSets(sets: List<SetLog>) = dao.updateSets(sets)
     suspend fun deleteSet(id: Long) = dao.deleteSet(id)
 
     suspend fun finish(sessionId: Long): WorkoutSession? {
@@ -148,6 +149,7 @@ class FitRepository(private val dao: FitDao) {
     val savedMeals: Flow<List<SavedMeal>> = dao.savedMeals()
 
     suspend fun addFood(entry: FoodEntry) = dao.insertFood(entry)
+    suspend fun updateFood(entry: FoodEntry) = dao.updateFood(entry)
     suspend fun deleteFood(id: Long) = dao.deleteFood(id)
     suspend fun saveMeal(meal: SavedMeal) = dao.insertSavedMeal(meal)
     suspend fun deleteSavedMeal(id: Long) = dao.deleteSavedMeal(id)

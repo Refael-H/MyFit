@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -56,8 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -85,15 +87,12 @@ private val menu = listOf(
     MenuEntry("me", "Profile", "You, goals and settings") { rememberVectorPainter(Icons.Filled.Person) },
 )
 
-private fun NavHostController.openTab(route: String) = navigate(route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
-}
+/** The five main screens, side by side in one pager. */
+private const val TABS = "tabs"
 
 private val EaseOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
-// Tabs: the new screen rises and sharpens into place while the old one recedes.
+// Tabs ⇄ workout: the new screen rises and sharpens into place while the old one recedes.
 private val tabEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     fadeIn(tween(380, delayMillis = 60)) +
         scaleIn(tween(520, easing = EaseOut), initialScale = 0.92f) +
@@ -105,16 +104,27 @@ private val tabExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> Exi
 
 @Composable
 fun MyFitNavHost() {
-    val nav = rememberNavController()
+    // Before 3.5 every tab was its own destination. A new key drops navigation state saved by those versions,
+    // which would name destinations that no longer exist.
+    val nav = key("tabs-pager") { rememberNavController() }
+    val pager = rememberPagerState { menu.size }
     val vm: AppViewModel = viewModel(factory = AppViewModel.Factory)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
     val backStack by nav.currentBackStackEntryAsState()
-    val route = backStack?.destination?.route
-    val onTab = menu.any { it.route == route }
+    val onTab = backStack?.destination?.route == TABS
 
     val scope = rememberCoroutineScope()
+    fun openTab(route: String, animate: Boolean = true) {
+        val page = menu.indexOfFirst { it.route == route }
+        if (page < 0) return
+        scope.launch { if (animate) pager.animateScrollToPage(page) else pager.scrollToPage(page) }
+    }
+    // Don't leave the keyboard up over the next screen.
+    val focus = LocalFocusManager.current
+    LaunchedEffect(pager.currentPage) { focus.clearFocus() }
+
     val haptics = LocalHapticFeedback.current
     val menuP = remember { Animatable(0f) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -170,33 +180,33 @@ fun MyFitNavHost() {
             ) { padding ->
                 NavHost(
                     navController = nav,
-                    startDestination = "today",
+                    startDestination = TABS,
                     modifier = Modifier.padding(padding),
                     enterTransition = tabEnter,
                     exitTransition = tabExit,
                     popEnterTransition = tabEnter,
                     popExitTransition = tabExit,
                 ) {
-                    composable("today") {
-                        TodayScreen(
-                            vm,
-                            onStartWorkout = { nav.navigate("workout/$it") },
-                            onOpenTab = { tab ->
-                                if (tab == "body") {
-                                    vm.showBody(true)
-                                    nav.openTab("progress")
-                                } else nav.openTab(tab)
-                            },
-                        )
-                    }
-                    composable("plan") { PlanScreen(vm, onStartWorkout = { nav.navigate("workout/$it") }) }
-                    composable("food") { FoodScreen(vm, onOpenProfile = { nav.openTab("me") }) }
-                    composable("progress") { ProgressScreen(vm, onOpenTab = { nav.openTab(it) }) }
-                    composable("me") {
-                        ProfileScreen(vm, onOpenBody = {
+                    composable(TABS) {
+                        // Back goes to Today first, then leaves the app.
+                        BackHandler(enabled = pager.currentPage != 0 && !menuOpen) { openTab("today") }
+                        val openBody = {
                             vm.showBody(true)
-                            nav.openTab("progress")
-                        })
+                            openTab("progress")
+                        }
+                        HorizontalPager(pager, Modifier.fillMaxSize(), key = { menu[it].route }) { page ->
+                            when (menu[page].route) {
+                                "today" -> TodayScreen(
+                                    vm,
+                                    onStartWorkout = { nav.navigate("workout/$it") },
+                                    onOpenTab = { tab -> if (tab == "body") openBody() else openTab(tab) },
+                                )
+                                "plan" -> PlanScreen(vm, onStartWorkout = { nav.navigate("workout/$it") })
+                                "food" -> FoodScreen(vm, onOpenProfile = { openTab("me") })
+                                "progress" -> ProgressScreen(vm, onOpenTab = { openTab(it) })
+                                "me" -> ProfileScreen(vm, onOpenBody = openBody)
+                            }
+                        }
                     }
                     composable(
                         "workout/{day}",
@@ -226,9 +236,9 @@ fun MyFitNavHost() {
             progress = menuP.value,
             origin = origin,
             entries = menu,
-            current = route,
+            current = menu[pager.currentPage].route,
             onPick = { r ->
-                if (r != route) nav.openTab(r)
+                openTab(r, animate = false)
                 setMenu(false)
             },
             onDismiss = { setMenu(false) },

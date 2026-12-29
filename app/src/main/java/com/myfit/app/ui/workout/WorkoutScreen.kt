@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.myfit.app.ui.components.EditSetDialog
 import com.myfit.app.ui.components.ExerciseAnimation
 import com.myfit.app.ui.components.ProgressBar
 import com.myfit.app.ui.components.Stepper
@@ -68,11 +69,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.myfit.app.ui.components.ExerciseDetailDialog
+import com.myfit.app.ui.components.setText
 import com.myfit.app.ui.components.targetText
 import com.myfit.app.ui.components.weightText
 import com.myfit.app.ui.fmtKg
 import com.myfit.app.ui.fmtRest
 import com.myfit.app.ui.parseNum
+import com.myfit.app.data.SetLog
+import com.myfit.app.domain.Exercise
 import com.myfit.app.domain.Exercises
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -86,6 +90,7 @@ fun WorkoutScreen(dayOfWeek: Int, onDone: (String) -> Unit, onBack: () -> Unit) 
     val vm: WorkoutViewModel = viewModel(factory = WorkoutViewModel.factory(dayOfWeek))
     val s by vm.state.collectAsStateWithLifecycle()
     var confirmFinish by remember { mutableStateOf(false) }
+    var addExercise by remember { mutableStateOf(false) }
 
     // Keep the screen awake at the gym.
     val view = LocalView.current
@@ -126,12 +131,22 @@ fun WorkoutScreen(dayOfWeek: Int, onDone: (String) -> Unit, onBack: () -> Unit) 
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(s.blocks, key = { it.plan.id }) { block -> ExerciseCard(block, vm) }
+                    items(s.blocks, key = { it.plan.id }) { block -> ExerciseCard(block, s.blocks, vm) }
+                    item {
+                        OutlinedButton(onClick = { addExercise = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Add an exercise") }
+                    }
                     item {
                         Button(onClick = { confirmFinish = true }, modifier = Modifier.fillMaxWidth()) { Text("Finish workout") }
                     }
                 }
             }
+        }
+    }
+
+    if (addExercise) {
+        AddExerciseDialog(taken = s.blocks.map { it.exercise.id }.toSet(), onDismiss = { addExercise = false }) {
+            vm.addExtra(it)
+            addExercise = false
         }
     }
 
@@ -188,13 +203,14 @@ private fun RestBanner(s: WorkoutUi, vm: WorkoutViewModel) {
 }
 
 @Composable
-private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
+private fun ExerciseCard(block: ExerciseBlock, all: List<ExerciseBlock>, vm: WorkoutViewModel) {
     val ex = block.exercise
     val pe = block.plan
     val done = block.sets.size >= pe.sets
     var showInfo by remember { mutableStateOf(false) }
     var showSwap by remember { mutableStateOf(false) }
     var extraSet by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<SetLog?>(null) }
 
     val last = block.sets.lastOrNull()
     var weight by remember(pe.id, block.sets.size) {
@@ -218,7 +234,12 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
             }
             Text(block.rec.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val from = block.swappedFrom
-            if (from != null) {
+            if (block.extra) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Extra, just for today", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                    if (block.sets.isEmpty()) TextButton(onClick = { vm.removeExtra(block) }) { Text("Remove") }
+                }
+            } else if (from != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Instead of ${from.name} today", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
                     if (block.sets.isEmpty()) TextButton(onClick = { vm.undoSwap(block) }) { Text("Undo") }
@@ -236,9 +257,8 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
             block.sets.forEachIndexed { i, set ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Set ${i + 1}", Modifier.width(56.dp), style = MaterialTheme.typography.labelLarge)
-                    val unit = if (ex.timed) "s" else ""
-                    val w = if (set.weightKg == 0f) "BW" else "${fmtKg(set.weightKg)} kg"
-                    Text("$w × ${set.reps}$unit  ✓", Modifier.weight(1f))
+                    Text("${setText(set, ex)}  ✓", Modifier.weight(1f))
+                    TextButton(onClick = { editing = set }) { Text("Edit") }
                     IconButton(onClick = { vm.deleteSet(set) }) { Icon(Icons.Filled.Close, contentDescription = "Delete set") }
                 }
             }
@@ -274,16 +294,64 @@ private fun ExerciseCard(block: ExerciseBlock, vm: WorkoutViewModel) {
     }
 
     if (showInfo) ExerciseDetailDialog(ex, pe, block.rec) { showInfo = false }
-    if (showSwap) SwapDialog(block, onDismiss = { showSwap = false }) { id, always ->
+    editing?.let { set ->
+        EditSetDialog(
+            set, ex, others = block.sets - set,
+            onSave = { vm.updateSets(it); editing = null },
+            onDelete = { vm.deleteSet(set); editing = null },
+            onDismiss = { editing = null },
+        )
+    }
+    if (showSwap) SwapDialog(block, taken = all.map { it.exercise.id }.toSet(), onDismiss = { showSwap = false }) { id, always ->
         vm.swap(block, id, always)
         showSwap = false
     }
 }
 
+@Composable
+private fun ExerciseRow(ex: Exercise, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExerciseAnimation(ex, Modifier.size(64.dp).clip(MaterialTheme.shapes.small), animate = false)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(ex.name, style = MaterialTheme.typography.titleSmall)
+            Text(
+                ex.equipment.name.lowercase().replaceFirstChar { it.uppercase() } + " · " + ex.muscles.joinToString { it.label },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Every exercise not already in this workout, grouped by main muscle. */
+@Composable
+private fun AddExerciseDialog(taken: Set<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val groups = remember(taken) { Exercises.all.filter { it.id !in taken }.groupBy { it.primary }.toSortedMap() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("Add an exercise") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                groups.forEach { (muscle, list) ->
+                    item(key = muscle.name) { Text(muscle.label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall) }
+                    items(list, key = { it.id }) { ex -> ExerciseRow(ex) { onPick(ex.id) } }
+                }
+            }
+        },
+    )
+}
+
 /** Alternatives for when the machine is taken, each with its demo. */
 @Composable
-private fun SwapDialog(block: ExerciseBlock, onDismiss: () -> Unit, onPick: (String, Boolean) -> Unit) {
-    val alternatives = remember(block.exercise.id) { Exercises.alternatives(block.exercise.id) }
+private fun SwapDialog(block: ExerciseBlock, taken: Set<String>, onDismiss: () -> Unit, onPick: (String, Boolean) -> Unit) {
+    val alternatives = remember(block.exercise.id, taken) { Exercises.alternatives(block.exercise.id).filter { it.id !in taken } }
     var always by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -296,22 +364,7 @@ private fun SwapDialog(block: ExerciseBlock, onDismiss: () -> Unit, onPick: (Str
                     Text("There's no good swap for this one. Try it later in the workout, or skip it today.")
                 }
                 alternatives.forEach { alt ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { onPick(alt.id, always) }
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ExerciseAnimation(alt, Modifier.size(64.dp).clip(MaterialTheme.shapes.small), animate = false)
-                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text(alt.name, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                alt.equipment.name.lowercase().replaceFirstChar { it.uppercase() } + " · " + alt.muscles.joinToString { it.label },
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ExerciseRow(alt) { onPick(alt.id, always) }
                 }
                 if (alternatives.isNotEmpty()) Row(
                     Modifier.fillMaxWidth().clickable { always = !always },
